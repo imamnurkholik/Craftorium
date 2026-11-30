@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Craftorium — Marketplace Maker Indonesia</title>
+  <meta name="description" content="Craftorium menyatukan pengrajin custom Indonesia: kaos, mug, gantungan, stiker, dan merchandise dalam satu tempat.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="container nav-in">
+    <a href="#beranda" class="logo" id="logo"></a>
+    <nav class="menu" id="menu" aria-label="Menu informasi">
+      <a href="#beranda" class="active">Beranda</a>
+      <a href="#informasi">Informasi</a>
+      <a href="#kategori">Kategori</a>
+      <a href="#produk">Produk</a>
+      <a href="#pengrajin">Pengrajin</a>
+      <a href="#cara-kerja">Cara Kerja</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-cta" id="navCta">
+      <a href="/login.html#daftar" class="btn btn-ghost">Daftar</a>
+      <a href="/login.html" class="btn btn-primary">Masuk</a>
+    </div>
+    <button class="burger" id="burger" aria-label="Buka menu" aria-expanded="false"></button>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero" id="beranda">
+    <div class="container hero-grid">
+      <div>
+        <span class="pill" data-reveal="down"><i></i> Marketplace maker Indonesia</span>
+        <h1 data-reveal="up" style="--d:100ms">Semua karya <em>custom</em> favoritmu, dalam satu tempat.</h1>
+        <p class="lead" data-reveal="up" style="--d:200ms">Craftorium menghubungkan kamu dengan pengrajin lokal untuk kaos, mug, gantungan kunci, stiker, dan merchandise. Pilih produk, tulis catatan custom, pesan, selesai.</p>
+        <div class="hero-cta" data-reveal="up" style="--d:300ms">
+          <a href="/login.html" class="btn btn-primary" id="heroCta">Mulai Belanja <span id="arr1"></span></a>
+          <a href="#informasi" class="btn btn-outline">Lihat Informasi</a>
+        </div>
+        <div class="hero-stats" data-reveal="up" style="--d:420ms">
+          <div><b data-count="120" data-suffix="+">0</b><span>Pengrajin mitra</span></div>
+          <div><b data-count="5" >0</b><span>Kategori produk</span></div>
+          <div><b data-count="100" data-suffix="%">0</b><span>Bisa dikustomisasi</span></div>
+        </div>
+      </div>
+
+      <div class="hero-visual" data-reveal="right" style="--d:200ms" id="heroVisual">
+        <div class="spot">
+          <span class="pill">Artisan Spotlight #09</span>
+          <h3>Kolaborasi Handmade Eksklusif</h3>
+          <p>Diskon spesial 20% untuk semua kategori custom merchandise.</p>
+          <a href="/login.html" class="btn btn-cream btn-sm">Pesan Sekarang <span id="arr2"></span></a>
+        </div>
+        <div class="chip-card c3"><div class="tile" id="ic1"></div><div><b>Kaos Custom</b><span>Sablon manual</span></div></div>
+        <div class="chip-card c1"><div class="tile" id="ic2"></div><div><b>Mug Keramik</b><span>Handmade Yogyakarta</span></div></div>
+        <div class="chip-card c2"><div class="tile" id="ic3"></div><div><b>Pengrajin Terverifikasi</b><span>Kualitas terkurasi</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MARQUEE -->
+  <div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+  <!-- INFORMASI -->
+  <section id="informasi">
+    <div class="container">
+      <div class="sec-head center" data-reveal="up">
+        <span class="eyebrow">Informasi</span>
+        <h2>Kenapa memilih Craftorium?</h2>
+        <p>Platform yang dibuat agar belanja produk custom terasa mudah, aman, dan menyenangkan untuk semua usia.</p>
+      </div>
+      <div class="info-grid" id="infoGrid"></div>
+    </div>
+  </section>
+
+  <!-- KATEGORI -->
+  <section id="kategori" style="background:#fff;border-block:1px solid var(--line)">
+    <div class="container">
+      <div class="sec-head" data-reveal="up">
+        <span class="eyebrow">Kategori Pilihan</span>
+        <h2>Temukan sesuai kebutuhanmu</h2>
+        <p>Lima kategori utama dengan ratusan kemungkinan desain.</p>
+      </div>
+      <div class="cat-row" id="catRow"></div>
+    </div>
+  </section>
+
+  <!-- PRODUK -->
+  <section id="produk">
+    <div class="container">
+      <div class="sec-head" data-reveal="up">
+        <span class="eyebrow">Produk Terkurasi</span>
+        <h2>Pilihan favorit minggu ini</h2>
+        <p>Masuk untuk memesan, menambah catatan custom, dan menyimpan ke keranjang.</p>
+      </div>
+      <div class="grid-products" id="prodGrid"></div>
+      <div style="text-align:center;margin-top:34px" data-reveal="up"><a href="/login.html" class="btn btn-outline">Lihat Semua Produk</a></div>
+    </div>
+  </section>
+
+  <!-- PENGRAJIN -->
+  <section id="pengrajin" style="background:#fff;border-block:1px solid var(--line)">
+    <div class="container">
+      <div class="sec-head" data-reveal="up">
+        <span class="eyebrow">Meet the Artisans</span>
+        <h2>Kenali tangan di balik karyamu</h2>
+        <p>Setiap pengrajin diverifikasi agar kualitas dan ketepatan pesananmu terjaga.</p>
+      </div>
+      <div class="artisan-grid" id="artisanGrid"></div>
+    </div>
+  </section>
+
+  <!-- CARA KERJA -->
+  <section id="cara-kerja">
+    <div class="container">
+      <div class="sec-head center" data-reveal="up">
+        <span class="eyebrow">Cara Kerja</span>
+        <h2>Empat langkah, pesananmu jadi</h2>
+      </div>
+      <div class="steps" id="steps"></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" style="padding-top:0">
+    <div class="container">
+      <div class="sec-head center" data-reveal="up">
+        <span class="eyebrow">FAQ</span>
+        <h2>Pertanyaan yang sering muncul</h2>
+      </div>
+      <div class="faq">
+        <details data-reveal="up"><summary>Apakah saya harus punya akun untuk memesan?</summary><p>Ya. Kamu bisa daftar dengan email atau langsung masuk memakai akun Google. Akun menyimpan keranjang dan riwayat pesananmu.</p></details>
+        <details data-reveal="up" style="--d:80ms"><summary>Bagaimana cara menambahkan tulisan atau inisial custom?</summary><p>Di halaman produk, isi kolom "Catatan Custom / Inisial", pilih varian atau ukuran, lalu tambahkan ke keranjang.</p></details>
+        <details data-reveal="up" style="--d:160ms"><summary>Siapa yang membuat produknya?</summary><p>Setiap produk dibuat oleh pengrajin mitra Craftorium yang sudah diverifikasi. Nama dan lokasinya tampil di kartu produk.</p></details>
+        <details data-reveal="up" style="--d:240ms"><summary>Bagaimana saya memantau status pesanan?</summary><p>Setelah checkout, status pesanan (baru, diproses, dikirim, selesai) tampil di halaman Profil pada akunmu.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section style="padding-top:0">
+    <div class="container">
+      <div class="cta" data-reveal="zoom">
+        <h2>Siap mewujudkan desain custom pertamamu?</h2>
+        <p>Daftar gratis dan mulai jelajahi karya para pengrajin.</p>
+        <a href="/login.html#daftar" class="btn btn-cream" id="ctaBtn">Buat Akun Sekarang</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container foot">
+    <span>© <span id="yr"></span> Craftorium — Marketplace Maker Indonesia</span>
+    <span>Proyek UI/UX · Kelompok 4</span>
+  </div>
+</footer>
+
+<script type="module" src="/assets/js/landing.js"></script>
+</body>
+</html>

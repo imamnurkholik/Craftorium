@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Beranda — Craftorium</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+<header class="app-top">
+  <div class="container app-top-in">
+    <div id="logo"></div>
+    <nav class="app-nav" id="appNav" aria-label="Navigasi utama"></nav>
+    <button class="icon-btn" id="bellBtn" aria-label="Notifikasi"></button>
+    <button class="icon-btn dark" id="cartBtn" aria-label="Keranjang"></button>
+    <a class="user-chip" href="#/profil" id="userChip"></a>
+  </div>
+</header>
+
+<main class="app-main">
+  <div class="container">
+    <!-- BERANDA -->
+    <section class="view" id="v-beranda">
+      <div class="searchrow">
+        <label class="search"><span id="icSearch"></span><input id="q" type="search" placeholder="Cari kaos custom, mug, stiker, dll..." aria-label="Cari produk"></label>
+        <button class="icon-btn dark" id="filterBtn" style="width:52px;height:52px;border-radius:16px" aria-label="Filter"></button>
+      </div>
+      <div class="banner" data-reveal="up">
+        <span class="pill">Artisan Spotlight #09</span>
+        <h2>Kolaborasi Handmade Eksklusif</h2>
+        <p>Diskon spesial 20% untuk semua kategori custom merchandise. Pakai kode <b>CRAFT20</b> di keranjang.</p>
+        <button class="btn btn-cream" data-go="jelajah">Pesan Sekarang <span id="icArr"></span></button>
+      </div>
+      <div class="sec-row"><h3>Kategori Pilihan</h3><button data-go="jelajah">Lihat Semua</button></div>
+      <div class="cat-row" id="catRow"></div>
+      <div class="sec-row"><h3>Produk Terkurasi</h3><span id="featCount"></span></div>
+      <div class="grid-products" id="featGrid"></div>
+      <div class="sec-row"><h3>Meet the Artisans</h3><button data-go="pengrajin">Semua</button></div>
+      <div class="artisan-grid" id="artRow"></div>
+    </section>
+
+    <!-- JELAJAH -->
+    <section class="view" id="v-jelajah">
+      <div class="searchrow">
+        <label class="search"><span id="icSearch2"></span><input id="q2" type="search" placeholder="Cari produk…" aria-label="Cari produk"></label>
+        <button class="icon-btn dark" id="filterBtn2" style="width:52px;height:52px;border-radius:16px" aria-label="Filter"></button>
+      </div>
+      <div class="pills" id="pills"></div>
+      <div class="list-meta">
+        <span id="countTxt"></span>
+        <select class="select" id="sort" aria-label="Urutkan">
+          <option value="new">Terbaru</option><option value="rating">Rating tertinggi</option>
+          <option value="price-asc">Harga terendah</option><option value="price-desc">Harga tertinggi</option>
+        </select>
+      </div>
+      <div class="grid-products" id="grid"></div>
+    </section>
+
+    <!-- PENGRAJIN -->
+    <section class="view" id="v-pengrajin">
+      <div class="sec-head"><span class="eyebrow">Pengrajin</span><h2>Kenali para pengrajin</h2></div>
+      <div id="artisanList" style="display:grid;gap:32px"></div>
+    </section>
+
+    <!-- KERANJANG -->
+    <section class="view" id="v-keranjang">
+      <div class="sec-head"><span class="eyebrow">Keranjang</span><h2>Pesananmu</h2></div>
+      <div id="cartBox"></div>
+    </section>
+
+    <!-- PROFIL -->
+    <section class="view" id="v-profil">
+      <div class="profile-grid">
+        <div class="panel" id="profCard"></div>
+        <div>
+          <div class="sec-row" style="margin-top:0"><h3>Riwayat Pesanan</h3></div>
+          <div id="orders" style="display:grid;gap:12px"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- modal produk -->
+<div class="modal-back" id="pm"><div class="modal" id="pmBody"></div></div>
+<!-- modal filter -->
+<div class="modal-back" id="fm"><div class="modal" style="width:min(420px,100%);padding:26px">
+  <h3 style="color:var(--b900);margin-bottom:14px">Filter Pencarian Produk</h3>
+  <label style="font-size:.85rem;font-weight:700;color:var(--b700)">Rentang Harga</label>
+  <div style="display:flex;gap:10px;align-items:center;margin:8px 0 20px">
+    <input class="input" id="pmin" type="number" min="0" placeholder="Min Rp"><span>-</span><input class="input" id="pmax" type="number" min="0" placeholder="Max Rp">
+  </div>
+  <div style="display:flex;gap:10px"><button class="btn btn-outline" id="fReset">Reset</button><button class="btn btn-primary" style="flex:1" id="fApply">Terapkan Filter</button></div>
+</div></div>
+<!-- modal notifikasi -->
+<div class="modal-back" id="nm"><div class="modal" style="width:min(460px,100%);padding:26px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><h3 style="color:var(--b900)">Notifikasi &amp; Aktivitas</h3><button class="btn btn-ghost btn-sm" id="nClose">Tutup</button></div>
+  <div class="order" style="justify-content:flex-start;gap:14px;flex-wrap:nowrap">
+    <div class="avatar" style="width:44px;height:44px;border-radius:14px;background:var(--sand);color:var(--b700)" id="nIcon"></div>
+    <div><b>Voucher Artisan Diskon 20%</b><p style="font-size:.85rem;color:var(--muted)">Gunakan kode <b>CRAFT20</b> pada keranjang untuk potongan 20%.</p></div>
+  </div>
+</div></div>
+
+<script type="module" src="/assets/js/beranda.js"></script>
+</body>
+</html>

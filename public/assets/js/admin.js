@@ -1,0 +1,128 @@
+import { icon, LOGO } from "./icons.js";
+import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
+import {
+  configured, getUser, signOut, adminStats, adminUsers, setUserRole, listProducts, listCategories, listArtisans,
+  saveProduct, deleteProduct, adminOrders, setOrderStatus,
+} from "./api.js";
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan" };
+const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"] };
+const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
+let me = null, cats = [], artisans = [];
+
+(async function init() {
+  me = await getUser();
+  if (!me) return deny("Silakan masuk terlebih dahulu.");
+  if (me.role !== "admin") return deny("Akun " + me.email + " bukan admin. Minta admin untuk mengubah role akunmu.");
+
+  $("#denied").hidden = true; $("#app").hidden = false;
+  $("#logo").innerHTML = LOGO;
+  $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t; });
+  $("#toApp").innerHTML = icon("home") + "Lihat Aplikasi";
+  $("#logout").innerHTML = icon("logout") + "Keluar";
+  $("#logout").onclick = async () => { await signOut(); location.href = "/"; };
+  $("#me").textContent = me.name + " · " + me.email;
+  $("#demoNote").hidden = configured;
+  [cats, artisans] = await Promise.all([listCategories(), listArtisans()]);
+  addEventListener("hashchange", route);
+  route();
+})().catch((e) => { console.error(e); deny("Terjadi kesalahan: " + (e.message || e)); });
+
+function deny(text) {
+  $("#app").hidden = true; $("#denied").hidden = false; $("#deniedTxt").textContent = text;
+}
+
+async function route() {
+  const r = location.hash.replace("#/", "") || "ringkasan";
+  const name = TITLES[r] ? r : "ringkasan";
+  $$(".side a[data-r]").forEach((a) => a.classList.toggle("on", a.dataset.r === name));
+  $("#pageTitle").textContent = TITLES[name];
+  const box = $("#content");
+  box.innerHTML = `<div class="empty">Memuat…</div>`;
+  try { await ({ ringkasan, pengguna, produk, pesanan })[name](box); }
+  catch (e) { console.error(e); box.innerHTML = `<div class="empty">Gagal memuat: ${esc(e.message || e)}</div>`; }
+}
+
+/* ---------- ringkasan ---------- */
+async function ringkasan(box) {
+  const s = await adminStats();
+  const card = (l, v) => `<div class="stat"><span>${l}</span><b>${v}</b></div>`;
+  box.innerHTML = `<div class="stats">${card("Total pengguna", s.users)}${card("Produk", s.products)}${card("Pesanan", s.orders)}${card("Pendapatan", rupiah(s.revenue))}</div>
+    <div class="panel"><h3 style="color:var(--b900);margin-bottom:6px">Selamat datang, ${esc(me.name)}</h3>
+    <p style="color:var(--muted);font-size:.92rem">Kelola akun pengguna dan role admin, tambah atau ubah produk, serta perbarui status pesanan dari menu di samping.</p></div>`;
+}
+
+/* ---------- pengguna ---------- */
+async function pengguna(box) {
+  const rows = await adminUsers();
+  box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Email</th><th>Bergabung</th><th>Role</th></tr></thead><tbody>
+    ${rows.map((u) => `<tr><td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:36px;height:36px;font-size:.75rem">${esc(initials(u.full_name || u.email))}</div><b>${esc(u.full_name || "-")}</b></div></td>
+      <td>${esc(u.email || "-")}</td><td>${fmtDate(u.created_at)}</td>
+      <td><select class="select" data-uid="${esc(u.id)}" ${u.id === me.id ? "disabled title='Tidak bisa mengubah role sendiri'" : ""}>
+        <option value="customer" ${u.role === "customer" ? "selected" : ""}>Pelanggan</option><option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option></select></td></tr>`).join("")}
+    </tbody></table></div>`;
+  box.querySelectorAll("select[data-uid]").forEach((s) => s.onchange = async () => {
+    try { await setUserRole(s.dataset.uid, s.value); toast("Role diperbarui"); } catch (e) { toast(e.message); route(); }
+  });
+}
+
+/* ---------- produk ---------- */
+async function produk(box) {
+  const rows = await listProducts({ includeInactive: true });
+  box.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:14px"><button class="btn btn-primary" id="addP">${icon("plus")} Tambah Produk</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Pengrajin</th><th>Harga</th><th>Status</th><th></th></tr></thead><tbody>
+    ${rows.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.featured ? ` <span class="status baru">unggulan</span>` : ""}</td>
+      <td>${esc(cats.find((c) => c.slug === p.category)?.name || "-")}</td><td>${esc(p.artisan?.name || "-")}</td>
+      <td>${rupiah(p.price)}</td><td><span class="status ${p.active === false ? "batal" : "selesai"}">${p.active === false ? "nonaktif" : "aktif"}</span></td>
+      <td><div class="row-actions"><button class="btn btn-outline btn-sm" data-edit="${esc(p.id)}">${icon("edit")}</button><button class="btn btn-danger btn-sm" data-del="${esc(p.id)}">${icon("trash")}</button></div></td></tr>`).join("") || `<tr><td colspan="6"><div class="empty" style="border:0">Belum ada produk.</div></td></tr>`}
+    </tbody></table></div>`;
+  $("#addP").onclick = () => productForm();
+  box.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => productForm(rows.find((p) => p.id === b.dataset.edit)));
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Hapus produk ini?")) return;
+    try { await deleteProduct(b.dataset.del); toast("Produk dihapus"); route(); } catch (e) { toast(e.message); }
+  });
+}
+
+function productForm(p = {}) {
+  const f = $("#pmBody");
+  f.innerHTML = `<h3 style="color:var(--b900);margin-bottom:16px">${p.id ? "Ubah" : "Tambah"} Produk</h3>
+    <form id="pf" class="form-grid">
+      <div class="field full"><label>Nama produk</label><input class="input" name="name" required value="${esc(p.name || "")}"></div>
+      <div class="field"><label>Harga (Rp)</label><input class="input" name="price" type="number" min="0" required value="${p.price ?? ""}"></div>
+      <div class="field"><label>Rating</label><input class="input" name="rating" type="number" step="0.1" min="0" max="5" value="${p.rating ?? 4.8}"></div>
+      <div class="field"><label>Kategori</label><select class="input" name="category">${cats.map((c) => `<option value="${esc(c.slug)}" ${p.category === c.slug ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+      <div class="field"><label>Pengrajin</label><select class="input" name="artisan_id"><option value="">—</option>${artisans.map((a) => `<option value="${esc(a.id)}" ${(p.artisan?.id || p.artisan_id) === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>
+      <div class="field full"><label>Varian / ukuran (pisahkan koma)</label><input class="input" name="variants" placeholder="S, M, L, XL" value="${esc((p.variants || []).join(", "))}"></div>
+      <div class="field full"><label>URL gambar (opsional)</label><input class="input" name="image_url" type="url" placeholder="https://…" value="${esc(p.image_url || "")}"></div>
+      <div class="field full"><label>Deskripsi</label><textarea class="input" name="description">${esc(p.description || "")}</textarea></div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="featured" ${p.featured ? "checked" : ""}> Produk unggulan</label>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="active" ${p.active === false ? "" : "checked"}> Aktif (tampil di toko)</label>
+      <div class="full" style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px"><button type="button" class="btn btn-outline" id="pcancel">Batal</button><button class="btn btn-primary" type="submit">Simpan</button></div>
+    </form>`;
+  $("#pm").classList.add("on");
+  $("#pcancel").onclick = () => $("#pm").classList.remove("on");
+  $("#pf").onsubmit = async (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(e.target));
+    d.featured = e.target.featured.checked; d.active = e.target.active.checked; d.id = p.id;
+    try { await saveProduct(d); $("#pm").classList.remove("on"); toast("Produk disimpan"); route(); } catch (err) { toast(err.message || "Gagal menyimpan"); }
+  };
+}
+
+/* ---------- pesanan ---------- */
+async function pesanan(box) {
+  const rows = await adminOrders();
+  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Item</th><th>Total</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((o) => `<tr><td><b>#${esc(String(o.id).slice(0, 8))}</b><div style="font-size:.78rem;color:var(--muted)">${fmtDate(o.created_at)}</div></td>
+      <td>${esc(o.user_email || "-")}</td>
+      <td style="max-width:260px;font-size:.82rem">${(o.items || []).map((i) => `${i.qty}× ${esc(i.product_name)}${i.variant ? " (" + esc(i.variant) + ")" : ""}${i.note ? ` <i style="color:var(--muted)">— ${esc(i.note)}</i>` : ""}`).join("<br>")}</td>
+      <td><b>${rupiah(o.total)}</b>${o.voucher ? `<div style="font-size:.75rem;color:var(--ok)">${esc(o.voucher)}</div>` : ""}</td>
+      <td><select class="select" data-oid="${esc(o.id)}">${STATUSES.map((s) => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty">Belum ada pesanan.</div>`;
+  box.querySelectorAll("select[data-oid]").forEach((s) => s.onchange = async () => {
+    try { await setOrderStatus(s.dataset.oid, s.value); toast("Status diperbarui"); } catch (e) { toast(e.message); route(); }
+  });
+}

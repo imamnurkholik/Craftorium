@@ -1,0 +1,12 @@
+{
+  "name": "craftorium-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Craftorium — versi web dari desain UI/UX Project 2 Kelompok 4",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-config.mjs",
+    "dev": "node scripts/dev-server.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
