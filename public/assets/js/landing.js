@@ -91,7 +91,7 @@ async function syncAuth() {
     const u = await getUser();
     if (!u) return;
     $("#navCta").innerHTML = `<a href="/beranda.html" class="btn btn-primary">Buka Aplikasi</a>` +
-      (u.role === "admin" ? `<a href="/admin.html" class="btn btn-outline">Admin</a>` : "");
+      (u.role === "admin" ? `<a href="/admincraft" class="btn btn-outline">Admin</a>` : "");
     $("#heroCta").href = "/beranda.html"; $("#ctaBtn").href = "/beranda.html"; $("#ctaBtn").textContent = "Buka Aplikasi";
   } catch (e) { console.warn(e); }
 }

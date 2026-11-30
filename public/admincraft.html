@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Craftorium</title>
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+<div id="denied" class="denied" hidden>
+  <h2 style="color:var(--b900);margin-bottom:8px">Akses admin diperlukan</h2>
+  <p id="deniedTxt" style="color:var(--muted);margin-bottom:20px"></p>
+  <div style="display:flex;gap:10px;justify-content:center"><a href="/" class="btn btn-outline">Ke Beranda</a><a href="/login.html" class="btn btn-primary">Masuk</a></div>
+</div>
+
+<div class="pin-wrap" id="gate" hidden>
+  <form class="pin-card" id="pinForm" novalidate autocomplete="off">
+    <div id="pinLogo"></div>
+    <h1 id="pinTitle">Masukkan PIN admin</h1>
+    <p class="sub" id="pinSub"></p>
+    <div class="msg" id="pinMsg" role="alert"></div>
+    <div class="pin-group" id="gOld" hidden><label id="lOld">PIN lama</label><div class="pin-boxes" data-pin="old"></div></div>
+    <div class="pin-group"><label id="lPin">PIN</label><div class="pin-boxes" data-pin="pin"></div></div>
+    <div class="pin-group" id="gConfirm" hidden><label>Konfirmasi PIN</label><div class="pin-boxes" data-pin="confirm"></div></div>
+    <button class="btn btn-primary btn-block" id="pinSubmit" type="submit" disabled>Buka halaman admin</button>
+    <p class="pin-foot"><a href="/">Kembali ke beranda</a></p>
+  </form>
+</div>
+
+<div class="admin-wrap" id="app" hidden>
+  <aside class="side">
+    <div id="logo"></div>
+    <a href="#/ringkasan" data-r="ringkasan"></a>
+    <a href="#/pengguna" data-r="pengguna"></a>
+    <a href="#/produk" data-r="produk"></a>
+    <a href="#/pesanan" data-r="pesanan"></a>
+    <div class="grow"></div>
+    <a href="/beranda.html" id="toApp"></a>
+    <button class="link" id="logout"></button>
+  </aside>
+
+  <main class="admin-main">
+    <div class="admin-head"><h1 id="pageTitle">Ringkasan</h1><div id="me" style="font-size:.88rem;color:var(--muted)"></div></div>
+    <div id="demoNote" class="demo-banner" hidden style="border-radius:12px;margin-bottom:18px">Mode demo — perubahan hanya tersimpan di browser ini.</div>
+    <div id="content"></div>
+  </main>
+</div>
+
+<div class="modal-back" id="pm"><div class="modal" style="width:min(640px,100%);padding:28px" id="pmBody"></div></div>
+
+<script type="module" src="/assets/js/admincraft.js"></script>
+</body>
+</html>

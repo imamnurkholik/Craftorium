@@ -277,3 +277,34 @@ export async function setOrderStatus(id, status) {
   const { error } = await c.from("orders").update({ status }).eq("id", id);
   if (error) throw error;
 }
+
+/* ---------- PIN HALAMAN ADMIN (/admincraft) ---------- */
+const demoPin = () => LS.get("cr_admin_pin", null);
+
+export async function adminPinExists() {
+  if (!configured) return Boolean(demoPin());
+  const c = await sb();
+  const { data, error } = await c.rpc("admin_pin_status");
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function adminSetPin(pin, confirm, oldPin = null) {
+  if (!/^\d{6}$/.test(pin)) throw new Error("PIN harus 6 angka");
+  if (pin !== confirm) throw new Error("Konfirmasi PIN tidak sama");
+  if (!configured) {
+    if (demoPin() && demoPin() !== oldPin) throw new Error("PIN lama salah");
+    return LS.set("cr_admin_pin", pin);
+  }
+  const c = await sb();
+  const { error } = await c.rpc("admin_set_pin", { p_pin: pin, p_confirm: confirm, p_old: oldPin });
+  if (error) throw new Error(error.message);
+}
+
+export async function adminVerifyPin(pin) {
+  if (!configured) return demoPin() === pin;
+  const c = await sb();
+  const { data, error } = await c.rpc("admin_verify_pin", { p_pin: pin });
+  if (error) throw new Error(error.message);
+  return data === true;
+}

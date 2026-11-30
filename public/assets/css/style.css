@@ -338,3 +338,20 @@ tr:hover td{background:#FFFCF6}
 .denied{max-width:480px;margin:18vh auto;text-align:center;background:#fff;border:1px solid var(--line);border-radius:24px;padding:40px}
 @media (max-width:1000px){.stats{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:860px){.admin-wrap{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:12px}.side .logo{margin:0 auto 0 0}.side .grow{display:none}.admin-main{padding:20px 16px 60px}}
+
+/* ---------- gerbang PIN /admincraft ---------- */
+.pin-wrap{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg)}
+.pin-card{width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:24px;padding:36px 32px;box-shadow:0 20px 50px rgba(51,34,15,.08)}
+.pin-card h1{font-size:1.6rem;color:var(--b900);letter-spacing:-.02em;margin-top:22px}
+.pin-card .sub{color:var(--muted);margin:6px 0 22px;font-size:.92rem}
+.pin-group{margin-bottom:18px}
+.pin-group label{display:block;font-weight:700;font-size:.86rem;color:var(--b700);margin-bottom:8px}
+.pin-boxes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.pin-boxes input{width:100%;aspect-ratio:1/1.15;text-align:center;font-weight:700;font-size:1.5rem;font-family:inherit;color:var(--b900);border:1.5px solid var(--line);border-radius:14px;background:#fff;outline:none;padding:0;-webkit-text-security:disc;transition:border-color .2s,box-shadow .2s}
+.pin-boxes input:focus{border-color:var(--b600);box-shadow:0 0 0 4px rgba(122,74,43,.12)}
+.pin-boxes.shake{animation:pinshake .4s}
+@keyframes pinshake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.pin-card .btn:disabled{opacity:.5;cursor:not-allowed}
+.pin-foot{text-align:center;margin-top:16px;font-size:.88rem}
+.pin-foot a{color:var(--b600);font-weight:700}
+@media (prefers-reduced-motion:reduce){.pin-boxes.shake{animation:none}}

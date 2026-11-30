@@ -1,7 +1,7 @@
 import { icon, LOGO } from "./icons.js";
 import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
 import {
-  configured, getUser, signOut, adminStats, adminUsers, setUserRole, listProducts, listCategories, listArtisans,
+  configured, signOut, adminStats, adminUsers, setUserRole, listProducts, listCategories, listArtisans,
   saveProduct, deleteProduct, adminOrders, setOrderStatus,
 } from "./api.js";
 
@@ -12,26 +12,18 @@ const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Penggu
 const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
 let me = null, cats = [], artisans = [];
 
-(async function init() {
-  me = await getUser();
-  if (!me) return deny("Silakan masuk terlebih dahulu.");
-  if (me.role !== "admin") return deny("Akun " + me.email + " bukan admin. Minta admin untuk mengubah role akunmu.");
-
-  $("#denied").hidden = true; $("#app").hidden = false;
+export async function startAdmin(user) {
+  me = user;
   $("#logo").innerHTML = LOGO;
   $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t; });
   $("#toApp").innerHTML = icon("home") + "Lihat Aplikasi";
   $("#logout").innerHTML = icon("logout") + "Keluar";
-  $("#logout").onclick = async () => { await signOut(); location.href = "/"; };
+  $("#logout").onclick = async () => { try { sessionStorage.removeItem("cr_pin_ok"); } catch {} await signOut(); location.href = "/"; };
   $("#me").textContent = me.name + " · " + me.email;
   $("#demoNote").hidden = configured;
   [cats, artisans] = await Promise.all([listCategories(), listArtisans()]);
   addEventListener("hashchange", route);
   route();
-})().catch((e) => { console.error(e); deny("Terjadi kesalahan: " + (e.message || e)); });
-
-function deny(text) {
-  $("#app").hidden = true; $("#denied").hidden = false; $("#deniedTxt").textContent = text;
 }
 
 async function route() {

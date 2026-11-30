@@ -1,43 +1,6 @@
 <!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Admin — Craftorium</title>
-  <meta name="robots" content="noindex">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/style.css">
-</head>
-<body>
-<div id="denied" class="denied" hidden>
-  <h2 style="color:var(--b900);margin-bottom:8px">Akses admin diperlukan</h2>
-  <p id="deniedTxt" style="color:var(--muted);margin-bottom:20px"></p>
-  <div style="display:flex;gap:10px;justify-content:center"><a href="/" class="btn btn-outline">Ke Beranda</a><a href="/login.html" class="btn btn-primary">Masuk</a></div>
-</div>
-
-<div class="admin-wrap" id="app" hidden>
-  <aside class="side">
-    <div id="logo"></div>
-    <a href="#/ringkasan" data-r="ringkasan"></a>
-    <a href="#/pengguna" data-r="pengguna"></a>
-    <a href="#/produk" data-r="produk"></a>
-    <a href="#/pesanan" data-r="pesanan"></a>
-    <div class="grow"></div>
-    <a href="/beranda.html" id="toApp"></a>
-    <button class="link" id="logout"></button>
-  </aside>
-
-  <main class="admin-main">
-    <div class="admin-head"><h1 id="pageTitle">Ringkasan</h1><div id="me" style="font-size:.88rem;color:var(--muted)"></div></div>
-    <div id="demoNote" class="demo-banner" hidden style="border-radius:12px;margin-bottom:18px">Mode demo — perubahan hanya tersimpan di browser ini.</div>
-    <div id="content"></div>
-  </main>
-</div>
-
-<div class="modal-back" id="pm"><div class="modal" style="width:min(640px,100%);padding:28px" id="pmBody"></div></div>
-
-<script type="module" src="/assets/js/admin.js"></script>
-</body>
-</html>
+<html lang="id"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<title>Admin Craftorium</title>
+<meta http-equiv="refresh" content="0; url=/admincraft">
+<script>location.replace("/admincraft")</script></head>
+<body><a href="/admincraft">Ke halaman admin</a></body></html>

@@ -70,7 +70,7 @@ $("#forgot").onclick = async (e) => {
 if (!configured) {
   $("#demoBox").hidden = false;
   $("#demoUser").onclick = () => { demoLogin("customer"); go(); };
-  $("#demoAdmin").onclick = () => { demoLogin("admin"); location.href = "/admin.html"; };
+  $("#demoAdmin").onclick = () => { demoLogin("admin"); location.href = "/admincraft"; };
 }
 
 // sudah login? langsung ke aplikasi
