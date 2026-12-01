@@ -49,9 +49,20 @@ burger.addEventListener("click", () => {
 });
 menu.addEventListener("click", (e) => { if (e.target.closest("a")) { menu.classList.remove("open"); burger.innerHTML = icon("menu"); } });
 const links = [...menu.querySelectorAll("a")];
+/* ikon + label untuk tab bar bawah (layar HP) */
+const TAB_ICON = { "#beranda": "home", "#informasi": "sparkles", "#kategori": "compass", "#produk": "bag", "#pengrajin": "users", "#cara-kerja": "check", "#faq": "search" };
+links.forEach((a) => { a.innerHTML = `<span class="ic">${icon(TAB_ICON[a.getAttribute("href")] || "sparkles")}</span><span class="lb">${a.textContent}</span>`; });
+const centerTab = (a) => {
+  if (!matchMedia("(max-width:900px)").matches) return;
+  menu.scrollTo({ left: a.offsetLeft - (menu.clientWidth - a.offsetWidth) / 2, behavior: "smooth" });
+};
 const secs = links.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
 const spy = new IntersectionObserver((es) => es.forEach((en) => {
-  if (en.isIntersecting) links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id));
+  if (en.isIntersecting) links.forEach((a) => {
+    const on = a.getAttribute("href") === "#" + en.target.id;
+    a.classList.toggle("active", on);
+    if (on) { a.setAttribute("aria-current", "true"); centerTab(a); } else a.removeAttribute("aria-current");
+  });
 }), { rootMargin: "-45% 0px -50% 0px" });
 secs.forEach((s) => spy.observe(s));
 
@@ -102,7 +113,7 @@ loadCatalog(); syncAuth();
 if (!configured) {
   const b = document.createElement("div");
   b.className = "demo-banner";
-  b.style.cssText = "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:90;border-radius:999px;box-shadow:0 8px 24px -10px rgba(0,0,0,.3)";
+  b.className = "demo-banner demo-float";
   b.textContent = "Mode demo: Supabase belum terhubung, data yang tampil adalah contoh.";
   document.body.appendChild(b);
 }
