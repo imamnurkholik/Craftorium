@@ -1,14 +1,15 @@
 import { icon, LOGO } from "./icons.js";
+import { pinBoxes } from "./pinboxes.js";
 import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
 import {
   configured, signOut, adminStats, adminUsers, setUserRole, listProducts, listCategories, listArtisans,
-  saveProduct, deleteProduct, adminOrders, setOrderStatus,
+  saveProduct, deleteProduct, adminOrders, setOrderStatus, adminSetPin,
 } from "./api.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
-const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan" };
-const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"] };
+const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan", pengaturan: "Pengaturan" };
+const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"], pengaturan: ["shield", "Pengaturan"] };
 const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
 let me = null, cats = [], artisans = [];
 
@@ -33,7 +34,7 @@ async function route() {
   $("#pageTitle").textContent = TITLES[name];
   const box = $("#content");
   box.innerHTML = `<div class="empty">Memuat…</div>`;
-  try { await ({ ringkasan, pengguna, produk, pesanan })[name](box); }
+  try { await ({ ringkasan, pengguna, produk, pesanan, pengaturan })[name](box); }
   catch (e) { console.error(e); box.innerHTML = `<div class="empty">Gagal memuat: ${esc(e.message || e)}</div>`; }
 }
 
@@ -117,4 +118,30 @@ async function pesanan(box) {
   box.querySelectorAll("select[data-oid]").forEach((s) => s.onchange = async () => {
     try { await setOrderStatus(s.dataset.oid, s.value); toast("Status diperbarui"); } catch (e) { toast(e.message); route(); }
   });
+}
+
+/* ---------- pengaturan: ganti PIN ---------- */
+async function pengaturan(box) {
+  box.innerHTML = `<form class="panel" id="pinChange" style="max-width:460px" novalidate autocomplete="off">
+    <h3 style="color:var(--b900);margin-bottom:4px">Ganti PIN admin</h3>
+    <p style="color:var(--muted);font-size:.9rem;margin-bottom:20px">PIN 6 angka ini diminta setiap kali halaman /admincraft dibuka.</p>
+    <div class="msg" id="pcMsg" role="alert"></div>
+    <div class="pin-group"><label>PIN lama</label><div class="pin-boxes" data-pin="old"></div></div>
+    <div class="pin-group"><label>PIN baru</label><div class="pin-boxes" data-pin="pin"></div></div>
+    <div class="pin-group"><label>Konfirmasi PIN baru</label><div class="pin-boxes" data-pin="confirm"></div></div>
+    <button class="btn btn-primary" id="pcSubmit" type="submit" disabled>Simpan PIN baru</button></form>`;
+  const refresh = () => { $("#pcSubmit").disabled = !(old.value.length === 6 && pin.value.length === 6 && confirm.value.length === 6); };
+  const old = pinBoxes(box.querySelector('[data-pin="old"]'), refresh);
+  const pin = pinBoxes(box.querySelector('[data-pin="pin"]'), refresh);
+  const confirm = pinBoxes(box.querySelector('[data-pin="confirm"]'), refresh);
+  const msg = (t, type = "err") => { const m = $("#pcMsg"); m.textContent = t; m.className = "msg show " + type; };
+  $("#pinChange").onsubmit = async (e) => {
+    e.preventDefault();
+    if (pin.value !== confirm.value) { msg("Konfirmasi PIN tidak sama dengan PIN baru."); confirm.clear(); return; }
+    try {
+      await adminSetPin(pin.value, confirm.value, old.value);
+      msg("PIN berhasil diganti.", "ok"); toast("PIN diganti");
+      old.clear(); pin.clear(); confirm.clear(); old.focus();
+    } catch (err) { msg(err.message || String(err)); old.clear(); }
+  };
 }
