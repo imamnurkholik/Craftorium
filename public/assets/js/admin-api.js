@@ -1,0 +1,69 @@
+// Lapisan data khusus halaman /admincraft: akses hanya dengan PIN (tanpa akun).
+// Terhubung ke Supabase Edge Function "admin-api"; tanpa Supabase memakai data demo di browser.
+import { CONFIG } from "./config.js";
+import * as base from "./api.js";
+
+export const configured = base.configured;
+const SKEY = "cr_admin_session";
+const ENDPOINT = `${CONFIG.SUPABASE_URL}/functions/v1/admin-api`;
+
+const read = () => { try { return JSON.parse(sessionStorage.getItem(SKEY) || "null"); } catch { return null; } };
+const write = (v) => { try { v ? sessionStorage.setItem(SKEY, JSON.stringify(v)) : sessionStorage.removeItem(SKEY); } catch {} };
+
+export const hasSession = () => { const s = read(); return !!s && s.exp * 1000 > Date.now(); };
+export const logoutAdmin = () => write(null);
+
+async function call(action, payload = {}, { auth = true } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (auth) headers["x-admin-token"] = read()?.token || "";
+  let res;
+  try { res = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify({ action, ...payload }) }); }
+  catch { throw new Error("Tidak bisa terhubung ke server. Periksa koneksi internet."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && auth) { write(null); dispatchEvent(new Event("admin-expired")); }
+    throw new Error(data.error || "Terjadi kesalahan");
+  }
+  return data;
+}
+
+/* ---------- gerbang PIN ---------- */
+// Mode demo: PIN dibuat sendiri di browser. Mode Supabase: PIN sudah ada di server.
+export const needsSetup = async () => (configured ? false : !(await base.adminPinExists()));
+
+export async function setupDemoPin(pin, confirm) { await base.adminSetPin(pin, confirm); }
+
+export async function gateLogin(pin) {
+  if (!/^\d{6}$/.test(pin)) throw new Error("PIN harus 6 angka");
+  if (!configured) {
+    if (!(await base.adminVerifyPin(pin))) throw new Error("PIN salah. Coba lagi.");
+    return write({ token: "demo", exp: Math.floor(Date.now() / 1000) + 4 * 3600 });
+  }
+  const r = await call("login", { pin }, { auth: false });
+  write({ token: r.token, exp: r.exp });
+}
+
+export async function changePin(oldPin, next, confirm) {
+  if (!/^\d{6}$/.test(next)) throw new Error("PIN baru harus 6 angka");
+  if (next !== confirm) throw new Error("Konfirmasi PIN tidak sama");
+  if (!configured) return base.adminSetPin(next, confirm, oldPin);
+  await call("setPin", { old: oldPin, next, confirm });
+}
+
+/* ---------- data ---------- */
+export const adminStats = () => (configured ? call("stats") : base.adminStats());
+export const adminUsers = () => (configured ? call("users") : base.adminUsers());
+export const adminProducts = () => (configured ? call("products") : base.listProducts({ includeInactive: true }));
+export const adminOrders = () => (configured ? call("orders") : base.adminOrders());
+export const saveProduct = (product) => (configured ? call("saveProduct", { product }) : base.saveProduct(product));
+export const deleteProduct = (id) => (configured ? call("deleteProduct", { id }) : base.deleteProduct(id));
+export const setOrderStatus = (id, status) => (configured ? call("setOrderStatus", { id, status }) : base.setOrderStatus(id, status));
+
+export async function uploadProductImage(file) {
+  if (!file.type.startsWith("image/")) throw new Error("File harus berupa gambar (JPG, PNG, WebP)");
+  if (file.size > 15 * 1024 * 1024) throw new Error("Ukuran gambar maksimal 15 MB");
+  if (!configured) return base.uploadProductImage(file);
+  const blob = await base.shrinkImage(file, 1200, 0.85);
+  const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+  return (await call("uploadImage", { data: String(dataUrl).split(",")[1] })).url;
+}

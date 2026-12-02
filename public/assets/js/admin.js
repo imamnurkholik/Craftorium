@@ -1,26 +1,26 @@
 import { icon, LOGO } from "./icons.js";
 import { pinBoxes } from "./pinboxes.js";
 import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
+import { listCategories, listArtisans } from "./api.js";
 import {
-  configured, signOut, adminStats, adminUsers, setUserRole, listProducts, listCategories, listArtisans,
-  saveProduct, uploadProductImage, deleteProduct, adminOrders, setOrderStatus, adminSetPin,
-} from "./api.js";
+  configured, logoutAdmin, adminStats, adminUsers, adminProducts, saveProduct, uploadProductImage,
+  deleteProduct, adminOrders, setOrderStatus, changePin,
+} from "./admin-api.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan", pengaturan: "Pengaturan" };
 const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"], pengaturan: ["shield", "Pengaturan"] };
 const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
-let me = null, cats = [], artisans = [];
+let cats = [], artisans = [];
 
-export async function startAdmin(user) {
-  me = user;
+export async function startAdmin() {
   $("#logo").innerHTML = LOGO;
   $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t; });
   $("#toApp").innerHTML = icon("home") + "Lihat Aplikasi";
   $("#logout").innerHTML = icon("logout") + "Keluar";
-  $("#logout").onclick = async () => { try { sessionStorage.removeItem("cr_pin_ok"); } catch {} await signOut(); location.href = "/"; };
-  $("#me").textContent = me.name + " · " + me.email;
+  $("#logout").onclick = () => { logoutAdmin(); location.reload(); };
+  $("#me").textContent = "Admin Craftorium";
   $("#demoNote").hidden = configured;
   [cats, artisans] = await Promise.all([listCategories(), listArtisans()]);
   addEventListener("hashchange", route);
@@ -43,27 +43,22 @@ async function ringkasan(box) {
   const s = await adminStats();
   const card = (l, v) => `<div class="stat"><span>${l}</span><b>${v}</b></div>`;
   box.innerHTML = `<div class="stats">${card("Total pengguna", s.users)}${card("Produk", s.products)}${card("Pesanan", s.orders)}${card("Pendapatan", rupiah(s.revenue))}</div>
-    <div class="panel"><h3 style="color:var(--b900);margin-bottom:6px">Selamat datang, ${esc(me.name)}</h3>
+    <div class="panel"><h3 style="color:var(--b900);margin-bottom:6px">Selamat datang, Admin</h3>
     <p style="color:var(--muted);font-size:.92rem">Kelola akun pengguna dan role admin, tambah atau ubah produk, serta perbarui status pesanan dari menu di samping.</p></div>`;
 }
 
 /* ---------- pengguna ---------- */
 async function pengguna(box) {
   const rows = await adminUsers();
-  box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Email</th><th>Bergabung</th><th>Role</th></tr></thead><tbody>
+  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Email</th><th>Telepon</th><th>Bergabung</th></tr></thead><tbody>
     ${rows.map((u) => `<tr><td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:36px;height:36px;font-size:.75rem">${esc(initials(u.full_name || u.email))}</div><b>${esc(u.full_name || "-")}</b></div></td>
-      <td>${esc(u.email || "-")}</td><td>${fmtDate(u.created_at)}</td>
-      <td><select class="select" data-uid="${esc(u.id)}" ${u.id === me.id ? "disabled title='Tidak bisa mengubah role sendiri'" : ""}>
-        <option value="customer" ${u.role === "customer" ? "selected" : ""}>Pelanggan</option><option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option></select></td></tr>`).join("")}
-    </tbody></table></div>`;
-  box.querySelectorAll("select[data-uid]").forEach((s) => s.onchange = async () => {
-    try { await setUserRole(s.dataset.uid, s.value); toast("Role diperbarui"); } catch (e) { toast(e.message); route(); }
-  });
+      <td>${esc(u.email || "-")}</td><td>${esc(u.phone || "-")}</td><td>${fmtDate(u.created_at)}</td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty">Belum ada pengguna.</div>`;
 }
 
 /* ---------- produk ---------- */
 async function produk(box) {
-  const rows = await listProducts({ includeInactive: true });
+  const rows = await adminProducts();
   box.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:14px"><button class="btn btn-primary" id="addP">${icon("plus")} Tambah Produk</button></div>
     <div class="table-wrap"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Pengrajin</th><th>Harga</th><th>Status</th><th></th></tr></thead><tbody>
     ${rows.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.featured ? ` <span class="status baru">unggulan</span>` : ""}</td>
@@ -161,7 +156,7 @@ async function pesanan(box) {
 async function pengaturan(box) {
   box.innerHTML = `<form class="panel" id="pinChange" style="max-width:460px" novalidate autocomplete="off">
     <h3 style="color:var(--b900);margin-bottom:4px">Ganti PIN admin</h3>
-    <p style="color:var(--muted);font-size:.9rem;margin-bottom:20px">PIN 6 angka ini diminta setiap kali halaman /admincraft dibuka.</p>
+    <p style="color:var(--muted);font-size:.9rem;margin-bottom:20px">PIN 6 angka ini satu-satunya kunci halaman /admincraft. Jaga kerahasiaannya.</p>
     <div class="msg" id="pcMsg" role="alert"></div>
     <div class="pin-group"><label>PIN lama</label><div class="pin-boxes" data-pin="old"></div></div>
     <div class="pin-group"><label>PIN baru</label><div class="pin-boxes" data-pin="pin"></div></div>
@@ -176,7 +171,7 @@ async function pengaturan(box) {
     e.preventDefault();
     if (pin.value !== confirm.value) { msg("Konfirmasi PIN tidak sama dengan PIN baru."); confirm.clear(); return; }
     try {
-      await adminSetPin(pin.value, confirm.value, old.value);
+      await changePin(old.value, pin.value, confirm.value);
       msg("PIN berhasil diganti.", "ok"); toast("PIN diganti");
       old.clear(); pin.clear(); confirm.clear(); old.focus();
     } catch (err) { msg(err.message || String(err)); old.clear(); }

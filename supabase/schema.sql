@@ -348,3 +348,47 @@ create policy "product_images_admin_update" on storage.objects for update to aut
 drop policy if exists "product_images_admin_delete" on storage.objects;
 create policy "product_images_admin_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'product-images' and public.is_admin());
+
+-- ---------- GERBANG ADMIN TANPA AKUN (/admincraft, PIN awal 202020 — ganti lewat menu Pengaturan) ----------
+create table if not exists public.admin_gate (
+  id int primary key default 1 check (id = 1),
+  pin_hash text not null, failed int not null default 0, locked_until timestamptz, updated_at timestamptz not null default now()
+);
+alter table public.admin_gate enable row level security;
+revoke all on public.admin_gate from anon, authenticated;
+insert into public.admin_gate (id, pin_hash) values (1, extensions.crypt('202020', extensions.gen_salt('bf'))) on conflict (id) do nothing;
+
+create or replace function public.gate_verify(p_pin text)
+returns boolean language plpgsql security definer set search_path = public, extensions
+as $$
+declare r public.admin_gate;
+begin
+  select * into r from public.admin_gate where id = 1 for update;
+  if not found then return false; end if;
+  if r.locked_until is not null and r.locked_until > now() then
+    raise exception 'Terlalu banyak percobaan. Coba lagi dalam % menit.', ceil(extract(epoch from (r.locked_until - now())) / 60);
+  end if;
+  if p_pin ~ '^[0-9]{6}$' and r.pin_hash = crypt(p_pin, r.pin_hash) then
+    update public.admin_gate set failed = 0, locked_until = null where id = 1;
+    return true;
+  end if;
+  update public.admin_gate set
+    locked_until = case when failed + 1 >= 5 then now() + interval '5 minutes' end,
+    failed = case when failed + 1 >= 5 then 0 else failed + 1 end
+  where id = 1;
+  return false;
+end; $$;
+
+create or replace function public.gate_set_pin(p_old text, p_new text)
+returns void language plpgsql security definer set search_path = public, extensions
+as $$
+begin
+  if p_new !~ '^[0-9]{6}$' then raise exception 'PIN harus 6 angka'; end if;
+  if not public.gate_verify(p_old) then raise exception 'PIN lama salah'; end if;
+  update public.admin_gate set pin_hash = crypt(p_new, gen_salt('bf')), failed = 0, locked_until = null, updated_at = now() where id = 1;
+end; $$;
+
+revoke execute on function public.gate_verify(text) from public, anon, authenticated;
+revoke execute on function public.gate_set_pin(text, text) from public, anon, authenticated;
+grant execute on function public.gate_verify(text) to service_role;
+grant execute on function public.gate_set_pin(text, text) to service_role;

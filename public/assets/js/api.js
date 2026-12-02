@@ -311,7 +311,7 @@ export async function adminVerifyPin(pin) {
 
 /* ---------- UNGGAH GAMBAR PRODUK ---------- */
 // Perkecil di browser (maks. sisi 1200px, JPEG) supaya cepat diunggah dan hemat kuota.
-async function shrinkImage(file, max, quality) {
+export async function shrinkImage(file, max, quality) {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const cv = document.createElement("canvas");
