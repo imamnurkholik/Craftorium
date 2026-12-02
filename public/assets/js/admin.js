@@ -44,7 +44,7 @@ async function ringkasan(box) {
   const card = (l, v) => `<div class="stat"><span>${l}</span><b>${v}</b></div>`;
   box.innerHTML = `<div class="stats">${card("Total pengguna", s.users)}${card("Produk", s.products)}${card("Pesanan", s.orders)}${card("Pendapatan", rupiah(s.revenue))}</div>
     <div class="panel"><h3 style="color:var(--b900);margin-bottom:6px">Selamat datang, Admin</h3>
-    <p style="color:var(--muted);font-size:.92rem">Kelola akun pengguna dan role admin, tambah atau ubah produk, serta perbarui status pesanan dari menu di samping.</p></div>`;
+    <p style="color:var(--muted);font-size:.92rem">Tambah atau ubah produk (lengkap dengan gambar), pantau pengguna, dan perbarui status pesanan dari menu di samping.</p></div>`;
 }
 
 /* ---------- pengguna ---------- */

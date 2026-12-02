@@ -1,5 +1,5 @@
 // /admincraft: halaman admin terpisah, hanya dengan PIN 6 angka (tanpa login akun).
-import { LOGO } from "./icons.js";
+import { LOGO_FULL } from "./icons.js";
 import { configured, hasSession, needsSetup, setupDemoPin, gateLogin } from "./admin-api.js";
 import { startAdmin } from "./admin.js";
 import { pinBoxes } from "./pinboxes.js";
@@ -14,7 +14,7 @@ async function open() {
 
 async function showGate() {
   $("#app").hidden = true; $("#gate").hidden = false;
-  $("#pinLogo").innerHTML = LOGO;
+  $("#pinLogo").innerHTML = LOGO_FULL;
   const setup = await needsSetup();   // hanya mode demo yang perlu membuat PIN dulu
   $("#pinTitle").textContent = setup ? "Buat PIN admin" : "Masukkan PIN";
   $("#pinSub").textContent = setup

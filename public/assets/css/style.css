@@ -39,10 +39,11 @@ input,select,textarea{font:inherit;color:inherit}
 .nav{position:fixed;inset:0 0 auto 0;z-index:50;transition:background .3s,box-shadow .3s,padding .3s;padding:16px 0}
 .nav.scrolled{background:rgba(250,247,240,.88);backdrop-filter:blur(14px);box-shadow:0 1px 0 var(--line);padding:10px 0}
 .nav-in{display:flex;align-items:center;gap:28px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--b800);letter-spacing:-.01em}
-.logo-mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--b600),var(--b900));display:grid;place-items:center;color:#FBE9C8;box-shadow:var(--shadow)}
-.logo small{display:block;font-size:.62rem;letter-spacing:.14em;color:var(--b500);font-weight:700;line-height:1}
-.logo b{font-size:1.1rem;line-height:1.15}
+.logo{display:inline-flex;align-items:center;gap:10px;flex:none}
+.logo img{display:block;height:auto}
+.logo-hands{width:64px}
+.logo-word{width:140px}
+.logo-full{display:block;width:min(100%,360px);height:auto}
 .menu{display:flex;gap:6px;margin-inline:auto}
 .menu a{padding:8px 14px;border-radius:10px;font-weight:600;font-size:.92rem;color:var(--b700);position:relative;transition:background .2s}
 .menu a:hover{background:var(--sand)}
@@ -69,7 +70,8 @@ input,select,textarea{font:inherit;color:inherit}
   html{scroll-padding-top:76px}
   .demo-float{bottom:calc(84px + env(safe-area-inset-bottom));font-size:.68rem;padding:6px 12px;border-radius:12px}
 }
-@media (max-width:480px){.nav-cta .btn-primary{padding:10px 14px}.logo small{display:none}}
+@media (max-width:480px){.nav-cta .btn-primary{padding:10px 14px}}
+@media (max-width:400px){.logo-hands{display:none}.logo-word{width:142px}}
 
 /* ---------- Hero ---------- */
 .hero{position:relative;padding:150px 0 90px;overflow:hidden}
@@ -222,8 +224,7 @@ footer{padding:48px 0 36px;color:var(--muted);font-size:.9rem}
 .auth-wrap{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
 .auth-art{background:linear-gradient(150deg,var(--b700),var(--b900));color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
 .auth-art::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:rgba(245,163,18,.16);right:-120px;top:-120px;animation:drift 12s ease-in-out infinite alternate}
-.auth-art .logo,.auth-art .logo small{color:#fff}
-.auth-art .logo-mark{background:rgba(255,255,255,.14)}
+.art-logo{background:#FAF7F0;border-radius:24px;padding:22px 26px;width:min(100%,380px);box-shadow:0 20px 40px -24px rgba(0,0,0,.5)}
 .auth-art h2{font-size:2.2rem;line-height:1.15;letter-spacing:-.02em;margin-bottom:12px;position:relative}
 .auth-art p{color:#E8D6BF;max-width:380px;position:relative}
 .auth-form-side{display:grid;place-items:center;padding:40px 20px}
@@ -328,8 +329,8 @@ textarea.input{resize:vertical;min-height:80px}
 /* ---------- Admin ---------- */
 .admin-wrap{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
 .side{background:var(--b900);color:#EAD9C0;padding:24px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
-.side .logo{color:#fff;margin-bottom:22px;padding-inline:8px}
-.side .logo small{color:#D8B98F}
+.side .logo{background:#FAF7F0;border-radius:16px;padding:10px 14px;margin-bottom:22px;display:flex;justify-content:center}
+.side .logo-hands{width:46px}.side .logo-word{width:104px}
 .side a,.side button.link{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;font-weight:600;font-size:.92rem;transition:.2s;width:100%;text-align:left}
 .side a:hover,.side button.link:hover{background:rgba(255,255,255,.08)}
 .side a.on{background:var(--amber);color:#33220F}
@@ -383,3 +384,7 @@ tr:hover td{background:#FFFCF6}
 .img-prev img{width:100%;height:100%;object-fit:cover;border-radius:12px;display:block}
 .img-act{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
 .img-act small{color:var(--muted);font-size:.78rem;word-break:break-all}
+
+.pin-card .logo-full{margin:0 auto;width:min(100%,260px)}
+.foot-logo img{width:160px;height:auto;display:block}
+@media (max-width:640px){.app-top .logo-hands{display:none}.app-top .logo-word{width:128px}}

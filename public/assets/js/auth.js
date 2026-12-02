@@ -1,9 +1,8 @@
-import { icon, LOGO, GOOGLE_SVG } from "./icons.js";
+import { icon, GOOGLE_SVG } from "./icons.js";
 import { initReveal, showMsg } from "./ui.js";
 import { configured, getUser, signIn, signUp, signInGoogle, resetPassword, demoLogin } from "./api.js";
 
 const $ = (s) => document.querySelector(s);
-$("#artLogo").innerHTML = LOGO;
 $("#back").innerHTML = icon("arrow").replace('class="icon', 'style="transform:scaleX(-1)" class="icon') + " Kembali";
 $("#google").innerHTML = GOOGLE_SVG + " Lanjutkan dengan Google";
 initReveal();
