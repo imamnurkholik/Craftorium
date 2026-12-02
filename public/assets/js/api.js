@@ -308,3 +308,31 @@ export async function adminVerifyPin(pin) {
   if (error) throw new Error(error.message);
   return data === true;
 }
+
+/* ---------- UNGGAH GAMBAR PRODUK ---------- */
+// Perkecil di browser (maks. sisi 1200px, JPEG) supaya cepat diunggah dan hemat kuota.
+async function shrinkImage(file, max, quality) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("Gagal memproses gambar"))), "image/jpeg", quality));
+}
+
+export async function uploadProductImage(file) {
+  if (!file.type.startsWith("image/")) throw new Error("File harus berupa gambar (JPG, PNG, WebP)");
+  if (file.size > 15 * 1024 * 1024) throw new Error("Ukuran gambar maksimal 15 MB");
+  if (!configured) {
+    const blob = await shrinkImage(file, 600, 0.75);
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+  }
+  const blob = await shrinkImage(file, 1200, 0.85);
+  const c = await sb();
+  const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await c.storage.from("product-images").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+  if (error) throw new Error(error.message);
+  return c.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+}

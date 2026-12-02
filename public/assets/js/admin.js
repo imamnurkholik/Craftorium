@@ -3,7 +3,7 @@ import { pinBoxes } from "./pinboxes.js";
 import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
 import {
   configured, signOut, adminStats, adminUsers, setUserRole, listProducts, listCategories, listArtisans,
-  saveProduct, deleteProduct, adminOrders, setOrderStatus, adminSetPin,
+  saveProduct, uploadProductImage, deleteProduct, adminOrders, setOrderStatus, adminSetPin,
 } from "./api.js";
 
 const $ = (s) => document.querySelector(s);
@@ -89,7 +89,17 @@ function productForm(p = {}) {
       <div class="field"><label>Kategori</label><select class="input" name="category">${cats.map((c) => `<option value="${esc(c.slug)}" ${p.category === c.slug ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
       <div class="field"><label>Pengrajin</label><select class="input" name="artisan_id"><option value="">—</option>${artisans.map((a) => `<option value="${esc(a.id)}" ${(p.artisan?.id || p.artisan_id) === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>
       <div class="field full"><label>Varian / ukuran (pisahkan koma)</label><input class="input" name="variants" placeholder="S, M, L, XL" value="${esc((p.variants || []).join(", "))}"></div>
-      <div class="field full"><label>URL gambar (opsional)</label><input class="input" name="image_url" type="url" placeholder="https://…" value="${esc(p.image_url || "")}"></div>
+      <div class="field full"><label>Gambar produk</label>
+        <input type="hidden" name="image_url" value="${esc(p.image_url || "")}">
+        <div class="img-up">
+          <div class="img-prev" id="imgPrev">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : "Belum ada gambar"}</div>
+          <div class="img-act">
+            <label class="btn btn-outline btn-sm" for="imgFile">Pilih gambar</label>
+            <input id="imgFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+            <button type="button" class="btn btn-ghost btn-sm" id="imgClear" ${p.image_url ? "" : "hidden"}>Hapus gambar</button>
+            <small id="imgNote">JPG, PNG, atau WebP. Otomatis diperkecil.</small>
+          </div>
+        </div></div>
       <div class="field full"><label>Deskripsi</label><textarea class="input" name="description">${esc(p.description || "")}</textarea></div>
       <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="featured" ${p.featured ? "checked" : ""}> Produk unggulan</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="active" ${p.active === false ? "" : "checked"}> Aktif (tampil di toko)</label>
@@ -97,11 +107,38 @@ function productForm(p = {}) {
     </form>`;
   $("#pm").classList.add("on");
   $("#pcancel").onclick = () => $("#pm").classList.remove("on");
+  let pending = null;           // file gambar baru yang dipilih (diunggah saat Simpan)
+  let previewUrl = null;
+  const setPreview = (src) => {
+    $("#imgPrev").innerHTML = src ? `<img src="${esc(src)}" alt="Pratinjau">` : "Belum ada gambar";
+    $("#imgClear").hidden = !src;
+  };
+  $("#imgFile").onchange = (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    if (!file.type.startsWith("image/")) { toast("File harus berupa gambar"); e.target.value = ""; return; }
+    if (file.size > 15 * 1024 * 1024) { toast("Ukuran gambar maksimal 15 MB"); e.target.value = ""; return; }
+    pending = file;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    setPreview(previewUrl);
+    $("#imgNote").textContent = file.name;
+  };
+  $("#imgClear").onclick = () => {
+    pending = null; $("#imgFile").value = ""; $("#pf").image_url.value = "";
+    setPreview(""); $("#imgNote").textContent = "JPG, PNG, atau WebP. Otomatis diperkecil.";
+  };
   $("#pf").onsubmit = async (e) => {
     e.preventDefault();
-    const d = Object.fromEntries(new FormData(e.target));
-    d.featured = e.target.featured.checked; d.active = e.target.active.checked; d.id = p.id;
-    try { await saveProduct(d); $("#pm").classList.remove("on"); toast("Produk disimpan"); route(); } catch (err) { toast(err.message || "Gagal menyimpan"); }
+    const btn = e.target.querySelector('button[type="submit"]');
+    btn.disabled = true; const label = btn.textContent; btn.textContent = pending ? "Mengunggah…" : "Menyimpan…";
+    try {
+      if (pending) e.target.image_url.value = await uploadProductImage(pending);
+      const d = Object.fromEntries(new FormData(e.target));
+      d.featured = e.target.featured.checked; d.active = e.target.active.checked; d.id = p.id;
+      await saveProduct(d);
+      $("#pm").classList.remove("on"); toast("Produk disimpan"); route();
+    } catch (err) { toast(err.message || "Gagal menyimpan"); }
+    finally { btn.disabled = false; btn.textContent = label; }
   };
 }
 

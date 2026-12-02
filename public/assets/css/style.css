@@ -376,3 +376,10 @@ tr:hover td{background:#FFFCF6}
 .pin-foot{text-align:center;margin-top:16px;font-size:.88rem}
 .pin-foot a{color:var(--b600);font-weight:700}
 @media (prefers-reduced-motion:reduce){.pin-boxes.shake{animation:none}}
+
+/* ---------- unggah gambar produk (admin) ---------- */
+.img-up{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.img-prev{width:112px;aspect-ratio:1;border-radius:16px;border:1.5px dashed var(--line);background:var(--sand);display:grid;place-items:center;text-align:center;font-size:.74rem;color:var(--muted);overflow:hidden;flex:none;padding:6px}
+.img-prev img{width:100%;height:100%;object-fit:cover;border-radius:12px;display:block}
+.img-act{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.img-act small{color:var(--muted);font-size:.78rem;word-break:break-all}
