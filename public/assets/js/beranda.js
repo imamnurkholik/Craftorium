@@ -159,7 +159,6 @@ async function renderProfile() {
     <form id="pf"><div class="field"><label for="pn">Nama lengkap</label><input class="input" id="pn" value="${esc(u.name)}"></div>
     <div class="field"><label for="pp">No. telepon</label><input class="input" id="pp" value="${esc(u.phone || "")}" placeholder="08xxxxxxxxxx"></div>
     <button class="btn btn-primary btn-block" type="submit">Simpan Profil</button></form>
-    ${u.role === "admin" ? `<a class="btn btn-outline btn-block" style="margin-top:10px" href="/admincraft">${icon("dashboard")} Buka Halaman Admin</a>` : ""}
     <button class="btn btn-danger btn-block" style="margin-top:10px" id="logout">${icon("logout")} Keluar</button>`;
   $("#pf").onsubmit = async (e) => {
     e.preventDefault();
