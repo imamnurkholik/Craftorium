@@ -5,7 +5,7 @@ Versi web dari desain Figma **Project 2 – Kelompok 4** (link Figma hanya untuk
 - `/` landing: menu informasi + tombol Masuk/Daftar, animasi per section
 - `/login` masuk/daftar email + Google (Supabase Auth)
 - `/beranda` aplikasi (Beranda, Jelajah, Pengrajin, Keranjang, Profil) seperti UI Figma
-- `/admin` halaman admin (hanya akun ber-role `admin`): pengguna, produk, pesanan
+- `/admincraft` halaman admin terpisah, hanya dengan PIN 6 angka (tanpa akun): pengguna, produk (unggah gambar), pesanan, ganti PIN
 - Stack: HTML/CSS/JS statis (tanpa build), Supabase (Auth + Postgres + RLS), Vercel
 
 Tanpa konfigurasi Supabase situs berjalan di **mode demo** (data di browser).
@@ -17,8 +17,8 @@ Tanpa konfigurasi Supabase situs berjalan di **mode demo** (data di browser).
    (Authorized redirect URI = `https://<project-ref>.supabase.co/auth/v1/callback`).
 4. Authentication → URL Configuration: Site URL = URL Vercel kamu; Redirect URLs tambahkan
    `https://<domain-vercel>/**` dan `http://localhost:3000/**`.
-5. Daftar sekali di website, lalu jadikan admin (SQL Editor):
-   `update public.profiles set role='admin' where email='emailkamu@gmail.com';`
+5. Deploy Edge Function admin (halaman `/admincraft`): `supabase functions deploy admin-api --no-verify-jwt`.
+   PIN awal **202020** — segera ganti lewat menu Pengaturan di `/admincraft`.
 6. Settings → API: salin **Project URL** dan **anon public key**.
 
 ## 2. GitHub (repo sendiri)
