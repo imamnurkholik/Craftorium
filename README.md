@@ -12,7 +12,7 @@ Tanpa konfigurasi Supabase situs berjalan di **mode demo** (data di browser).
 
 ## 1. Supabase
 1. Buat project di supabase.com.
-2. SQL Editor → tempel isi `supabase/schema.sql` → Run (tabel, RLS, data awal).
+2. SQL Editor → tempel isi `supabase/schema.sql` → Run (tabel, RLS, data awal), lalu `supabase/maker_chat.sql` (peran maker, toko milik maker, chat realtime).
 3. Authentication → Providers → **Google**: aktifkan, isi Client ID/Secret dari Google Cloud Console
    (Authorized redirect URI = `https://<project-ref>.supabase.co/auth/v1/callback`).
 4. Authentication → URL Configuration: Site URL = URL Vercel kamu; Redirect URLs tambahkan
@@ -35,3 +35,9 @@ gh repo create craftorium-web --public --source=. --push
 
 ## Uji lokal
 Isi nilai di `public/assets/js/config.js`, lalu `npm run dev` → http://localhost:3000
+
+
+## Peran & chat
+- **Pembeli** → `/beranda.html`; **Maker** → `/maker.html` (edit toko, produk, pesanan, chat); **Admin** → `/admincraft` (PIN).
+- Daftar email: pilih Pembeli/Maker. Login Google pertama kali: diarahkan ke `/peran.html`.
+- Chat realtime lewat Supabase Realtime (tabel `conversations`, `messages`); admin memakai Edge Function `admin-api` (polling 3 detik).

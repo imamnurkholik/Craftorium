@@ -67,3 +67,28 @@ export async function uploadProductImage(file) {
   const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
   return (await call("uploadImage", { data: String(dataUrl).split(",")[1] })).url;
 }
+
+/* ---------- chat (admin masuk ke semua percakapan) ---------- */
+export function chatAdapterAdmin() {
+  return {
+    list: () => (configured ? call("chatList") : base.demoAdminChatList()),
+    messages: async (id) => (configured ? call("chatMessages", { id }) : base.demoAdminChatMessages(id)),
+    send: async (id, body) => {
+      const text = String(body || "").trim();
+      if (!text) throw new Error("Tulis pesan dulu");
+      return configured ? call("chatSend", { id, body: text }) : base.demoAdminChatSend(id, text);
+    },
+    read: async (id) => (configured ? call("chatRead", { id }) : base.demoAdminChatRead(id)),
+    // Supabase: polling 3 detik lewat edge function; demo: event antar tab
+    subscribe: (cb) => {
+      if (!configured) return base.subscribeChat(cb);
+      const t = setInterval(() => { if (!document.hidden && hasSession()) cb(); }, 3000);
+      return () => clearInterval(t);
+    },
+    unread: (c) => !!c.last_sender_role && c.last_sender_role !== "admin" && (!c.admin_read_at || new Date(c.admin_read_at) < new Date(c.last_message_at)),
+    title: (c) => (c.kind === "support" ? c.user_name || "Pengguna" : `${c.user_name || "Pembeli"} ↔ ${c.artisan?.name || "Toko"}`),
+    sub: (c) => (c.kind === "support" ? "Bantuan ke admin" : "Pembeli dan maker, admin ikut memantau"),
+    mine: (m) => m.sender_role === "admin",
+    sender: (m) => (m.sender_role === "buyer" ? "Pembeli" : m.sender_role === "maker" ? "Maker" : ""),
+  };
+}

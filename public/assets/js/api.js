@@ -24,6 +24,7 @@ const LS = {
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
+const DEMO_SHOP_ID = "a1"; // di mode demo, Maker Demo mengelola toko ini
 const demoProducts = () => LS.get("cr_products", DEMO_PRODUCTS);
 
 /* ---------- AUTH ---------- */
@@ -41,6 +42,7 @@ export async function getUser() {
     avatar: prof?.avatar_url || u.user_metadata?.avatar_url || null,
     role: prof?.role || "customer",
     phone: prof?.phone || "",
+    onboarded: prof?.onboarded !== false,
   };
 }
 
@@ -50,12 +52,15 @@ async function getProfile(id) {
   return data;
 }
 
-export async function signUp(email, password, fullName) {
+export async function signUp(email, password, fullName, role = "customer", shopName = "") {
   if (!configured) throw new Error("Supabase belum dikonfigurasi. Gunakan tombol Masuk Demo.");
   const c = await sb();
   const { data, error } = await c.auth.signUp({
     email, password,
-    options: { data: { full_name: fullName }, emailRedirectTo: location.origin + "/beranda.html" },
+    options: {
+      data: { full_name: fullName, want_role: role === "maker" ? "maker" : "customer", shop_name: shopName || null },
+      emailRedirectTo: location.origin + "/beranda.html",
+    },
   });
   if (error) throw error;
   return { needsConfirm: !data.session };
@@ -85,10 +90,26 @@ export async function resetPassword(email) {
 }
 
 export function demoLogin(role = "customer") {
+  const names = { admin: "Admin Demo", maker: "Maker Demo", customer: "Pengguna Demo" };
   LS.set("cr_demo_user", {
-    id: "demo-" + role, email: role === "admin" ? "admin@demo.local" : "pengguna@demo.local",
-    name: role === "admin" ? "Admin Demo" : "Pengguna Demo", role, avatar: null, phone: "",
+    id: "demo-" + role, email: role + "@demo.local", name: names[role] || names.customer,
+    role, avatar: null, phone: "", onboarded: true,
   });
+}
+
+/** Tujuan setelah login sesuai peran. */
+export const homeFor = (u) => (!u ? "/login.html" : u.onboarded === false ? "/peran.html" : u.role === "maker" ? "/maker.html" : "/beranda.html");
+
+/** Pilih peran setelah login pertama (mis. lewat Google). */
+export async function chooseRole(user, role, shopName = "") {
+  if (!configured) {
+    LS.set("cr_demo_user", { ...user, role, onboarded: true });
+    return role;
+  }
+  const c = await sb();
+  const { error } = await c.rpc("choose_role", { p_role: role, p_shop_name: shopName || null });
+  if (error) throw new Error(error.message);
+  return role;
 }
 
 export async function signOut() {
@@ -114,7 +135,7 @@ export async function listCategories() {
 }
 
 export async function listArtisans() {
-  if (!configured) return DEMO_ARTISANS;
+  if (!configured) return DEMO_ARTISANS.map((a) => (a.id === DEMO_SHOP_ID ? { ...a, ...LS.get("cr_shop", {}) } : a));
   const c = await sb();
   const { data } = await c.from("artisans").select("*").order("created_at");
   return data?.length ? data : DEMO_ARTISANS;
@@ -181,7 +202,11 @@ export async function checkout(note, voucher) {
       id: uid(), created_at: new Date().toISOString(), status: "baru", note, voucher,
       total: voucher === "CRAFT20" ? Math.round(sub * 0.8) : sub,
       user_email: LS.get("cr_demo_user", {}).email,
-      items: cart.map((i) => ({ product_name: i.product.name, variant: i.variant, qty: i.qty, price: i.product.price })),
+      items: cart.map((i) => ({
+        id: uid(), product_id: i.product_id, product_name: i.product.name, variant: i.variant, note: i.note, qty: i.qty, price: i.product.price, status: "baru",
+        artisan_id: (demoProducts().find((p) => p.id === i.product_id)?.artisan || {}).id || null,
+      })),
+      user_id: LS.get("cr_demo_user", {}).id, user_name: LS.get("cr_demo_user", {}).name,
     });
     LS.set("cr_orders", orders); LS.set("cr_cart", []);
     return;
@@ -335,4 +360,246 @@ export async function uploadProductImage(file) {
   const { error } = await c.storage.from("product-images").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
   if (error) throw new Error(error.message);
   return c.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+}
+
+
+/* =====================================================================
+   MAKER: toko & produk milik sendiri
+   ===================================================================== */
+export async function myShop(user) {
+  if (!configured) return { ...DEMO_ARTISANS.find((a) => a.id === DEMO_SHOP_ID), ...LS.get("cr_shop", {}) };
+  const c = await sb();
+  const { data, error } = await c.from("artisans").select("*").eq("owner_id", user.id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function saveShop(user, shop, patch) {
+  const row = {
+    name: String(patch.name || "").trim(), specialty: patch.specialty?.trim() || null, location: patch.location?.trim() || null,
+    bio: patch.bio?.trim() || null, logo_url: patch.logo_url || null, banner_url: patch.banner_url || null,
+  };
+  if (!row.name) throw new Error("Nama toko wajib diisi");
+  if (!configured) { LS.set("cr_shop", row); return; }
+  const c = await sb();
+  const { error } = await c.from("artisans").update({ ...row, updated_at: new Date().toISOString() }).eq("id", shop.id);
+  if (error) throw error;
+}
+
+export async function myProducts(shop) {
+  if (!configured) return demoProducts().filter((p) => p.artisan?.id === shop.id);
+  const c = await sb();
+  const { data, error } = await c.from("products").select("*").eq("artisan_id", shop.id).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function saveMyProduct(shop, p) {
+  const row = {
+    name: String(p.name || "").trim(), description: p.description?.trim() || null, price: Math.round(Number(p.price)),
+    category: p.category || null, image_url: p.image_url || null,
+    variants: (p.variants || "").split(",").map((s) => s.trim()).filter(Boolean), active: p.active !== false,
+  };
+  if (!row.name) throw new Error("Nama produk wajib diisi");
+  if (!Number.isFinite(row.price) || row.price < 0) throw new Error("Harga tidak valid");
+  if (!configured) {
+    const list = demoProducts();
+    const full = { ...row, artisan: { id: shop.id, name: shop.name }, rating: 4.8, featured: false };
+    if (p.id) LS.set("cr_products", list.map((x) => (x.id === p.id ? { ...x, ...full } : x)));
+    else LS.set("cr_products", [{ id: uid(), ...full }, ...list]);
+    return;
+  }
+  const c = await sb();
+  const { error } = p.id ? await c.from("products").update(row).eq("id", p.id) : await c.from("products").insert({ ...row, artisan_id: shop.id });
+  if (error) throw error;
+}
+
+export const deleteMyProduct = (id) => deleteProduct(id);
+
+/** Unggah gambar toko/produk ke folder milik maker: shops/<user-id>/ */
+export async function uploadShopImage(user, file, max = 1200) {
+  if (!file.type.startsWith("image/")) throw new Error("File harus berupa gambar (JPG, PNG, WebP)");
+  if (file.size > 15 * 1024 * 1024) throw new Error("Ukuran gambar maksimal 15 MB");
+  if (!configured) {
+    const blob = await shrinkImage(file, 600, 0.75);
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+  }
+  const blob = await shrinkImage(file, max, 0.85);
+  const c = await sb();
+  const path = `shops/${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await c.storage.from("product-images").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+  if (error) throw new Error(error.message);
+  return c.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+}
+
+export async function makerOrders(shop) {
+  if (!configured) {
+    return LS.get("cr_orders", []).flatMap((o) => (o.items || []).filter((i) => i.artisan_id === shop.id).map((i) => ({
+      item_id: i.id, order_id: o.id, created_at: o.created_at, buyer_name: o.user_name || o.user_email || "Pembeli",
+      product_name: i.product_name, variant: i.variant, note: i.note, qty: i.qty, price: i.price, status: i.status || "baru", order_note: o.note,
+    })));
+  }
+  const c = await sb();
+  const { data, error } = await c.rpc("maker_orders");
+  if (error) throw error;
+  return data;
+}
+
+export async function makerSetItemStatus(itemId, status) {
+  if (!configured) {
+    LS.set("cr_orders", LS.get("cr_orders", []).map((o) => ({ ...o, items: (o.items || []).map((i) => (i.id === itemId ? { ...i, status } : i)) })));
+    return;
+  }
+  const c = await sb();
+  const { error } = await c.rpc("maker_set_item_status", { p_item: itemId, p_status: status });
+  if (error) throw new Error(error.message);
+}
+
+/* =====================================================================
+   CHAT realtime (pembeli ↔ maker ↔ admin)
+   Supabase: tabel conversations/messages + Realtime. Demo: localStorage + BroadcastChannel.
+   ===================================================================== */
+const bc = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("cr_chat") : null;
+const demoNotify = () => { try { bc?.postMessage("x"); } catch {} };
+
+const demoOwner = (artisanId) => (artisanId === DEMO_SHOP_ID ? "demo-maker" : null);
+const demoConvs = () => LS.get("cr_convs", []);
+const demoMsgs = () => LS.get("cr_msgs", []);
+
+export const chatRoleOf = (conv, user) => (conv.user_id === user.id ? "buyer" : "maker");
+export const chatUnread = (conv, user) => {
+  const mine = chatRoleOf(conv, user);
+  const readAt = mine === "buyer" ? conv.user_read_at : conv.maker_read_at;
+  return !!conv.last_sender_role && conv.last_sender_role !== mine && (!readAt || new Date(readAt) < new Date(conv.last_message_at));
+};
+
+/** Mulai (atau buka lagi) percakapan: kind 'shop' (dengan toko) atau 'support' (dengan admin). */
+export async function startChat(user, kind, artisanId = null) {
+  if (!configured) {
+    if (kind === "shop") {
+      const owner = demoOwner(artisanId);
+      if (!owner) throw new Error("Toko ini belum punya pengelola, hubungi admin.");
+      if (owner === user.id) throw new Error("Tidak bisa chat dengan tokomu sendiri.");
+    }
+    const list = demoConvs();
+    let c = list.find((x) => x.kind === kind && x.user_id === user.id && (kind === "support" || x.artisan_id === artisanId));
+    if (!c) {
+      c = { id: uid(), kind, user_id: user.id, artisan_id: kind === "shop" ? artisanId : null, user_name: user.name, last_message: null, last_sender_role: null, last_message_at: new Date().toISOString(), user_read_at: new Date().toISOString(), maker_read_at: null, admin_read_at: null };
+      LS.set("cr_convs", [...list, c]);
+    }
+    return c.id;
+  }
+  const c = await sb();
+  const { data, error } = await c.rpc("start_conversation", { p_kind: kind, p_artisan: artisanId });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function listConversations(user) {
+  if (!configured) {
+    const arts = await listArtisans();
+    return demoConvs()
+      .filter((c) => c.user_id === user.id || (c.kind === "shop" && demoOwner(c.artisan_id) === user.id))
+      .map((c) => ({ ...c, artisan: arts.find((a) => a.id === c.artisan_id) || null }))
+      .sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
+  }
+  const c = await sb();
+  const { data, error } = await c.from("conversations").select("*, artisan:artisans(id,name)").order("last_message_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function listMessages(convId) {
+  if (!configured) return demoMsgs().filter((m) => m.conversation_id === convId).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const c = await sb();
+  const { data, error } = await c.from("messages").select("*").eq("conversation_id", convId).order("created_at").limit(500);
+  if (error) throw error;
+  return data;
+}
+
+export async function sendChat(user, convId, body) {
+  const text = String(body || "").trim();
+  if (!text) throw new Error("Tulis pesan dulu");
+  if (text.length > 2000) throw new Error("Pesan maksimal 2000 karakter");
+  if (!configured) {
+    const list = demoConvs(), conv = list.find((x) => x.id === convId);
+    if (!conv) throw new Error("Percakapan tidak ditemukan");
+    const role = conv.user_id === user.id ? "buyer" : demoOwner(conv.artisan_id) === user.id ? "maker" : null;
+    if (!role) throw new Error("Tidak punya akses ke percakapan ini");
+    const now = new Date().toISOString();
+    LS.set("cr_msgs", [...demoMsgs(), { id: uid(), conversation_id: convId, sender_id: user.id, sender_role: role, body: text, created_at: now }]);
+    LS.set("cr_convs", list.map((x) => (x.id === convId ? { ...x, last_message: text.slice(0, 140), last_sender_role: role, last_message_at: now, ...(role === "buyer" ? { user_read_at: now } : { maker_read_at: now }) } : x)));
+    demoNotify();
+    return;
+  }
+  const c = await sb();
+  const { error } = await c.rpc("send_message", { p_conv: convId, p_body: text });
+  if (error) throw new Error(error.message);
+}
+
+export async function markChatRead(user, convId) {
+  if (!configured) {
+    LS.set("cr_convs", demoConvs().map((x) => {
+      if (x.id !== convId) return x;
+      return x.user_id === user.id ? { ...x, user_read_at: new Date().toISOString() } : { ...x, maker_read_at: new Date().toISOString() };
+    }));
+    demoNotify();
+    return;
+  }
+  const c = await sb();
+  await c.rpc("mark_read", { p_conv: convId });
+}
+
+/** Berlangganan perubahan chat. Mengembalikan fungsi untuk berhenti. */
+export function subscribeChat(onChange) {
+  if (!configured) {
+    const h = () => onChange();
+    bc?.addEventListener("message", h);
+    const st = (e) => { if (e.key === "cr_msgs" || e.key === "cr_convs") onChange(); };
+    addEventListener("storage", st);
+    return () => { bc?.removeEventListener("message", h); removeEventListener("storage", st); };
+  }
+  let ch, timer, dead = false;
+  sb().then((c) => {
+    if (dead) return;
+    ch = c.channel("chat-" + Math.random().toString(36).slice(2, 8))
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => onChange())
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, () => onChange())
+      .subscribe();
+  });
+  timer = setInterval(() => { if (!document.hidden) onChange(); }, 20000); // cadangan bila koneksi realtime terputus
+  return () => { dead = true; clearInterval(timer); if (ch) _client?.removeChannel(ch); };
+}
+
+/** Adaptor untuk komponen chat milik pembeli/maker. */
+export function chatAdapter(user) {
+  return {
+    list: () => listConversations(user),
+    messages: (id) => listMessages(id),
+    send: (id, body) => sendChat(user, id, body),
+    read: (id) => markChatRead(user, id),
+    subscribe: subscribeChat,
+    unread: (c) => chatUnread(c, user),
+    title: (c) => (c.kind === "support" ? "Admin Craftorium" : c.user_id === user.id ? c.artisan?.name || "Toko" : c.user_name || "Pembeli"),
+    sub: (c) => (c.kind === "support" ? "Bantuan & pertanyaan" : c.user_id === user.id ? "Toko pengrajin" : "Pembeli"),
+    mine: (m) => m.sender_id === user.id,
+    sender: (m) => (m.sender_role === "admin" ? "Admin" : ""),
+  };
+}
+
+/* ---- chat admin (mode demo; mode Supabase lewat edge function admin-api) ---- */
+export async function demoAdminChatList() {
+  const arts = await listArtisans();
+  return demoConvs().map((c) => ({ ...c, artisan: arts.find((a) => a.id === c.artisan_id) || null })).sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
+}
+export const demoAdminChatMessages = (id) => demoMsgs().filter((m) => m.conversation_id === id).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+export function demoAdminChatSend(id, text) {
+  const now = new Date().toISOString();
+  LS.set("cr_msgs", [...demoMsgs(), { id: uid(), conversation_id: id, sender_id: null, sender_role: "admin", body: String(text).trim(), created_at: now }]);
+  LS.set("cr_convs", demoConvs().map((c) => (c.id === id ? { ...c, last_message: String(text).trim().slice(0, 140), last_sender_role: "admin", last_message_at: now, admin_read_at: now } : c)));
+  demoNotify();
+}
+export function demoAdminChatRead(id) {
+  LS.set("cr_convs", demoConvs().map((c) => (c.id === id ? { ...c, admin_read_at: new Date().toISOString() } : c)));
+  demoNotify();
 }

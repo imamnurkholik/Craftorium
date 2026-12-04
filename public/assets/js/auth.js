@@ -1,6 +1,6 @@
 import { icon, GOOGLE_SVG } from "./icons.js";
 import { initReveal, showMsg } from "./ui.js";
-import { configured, getUser, signIn, signUp, signInGoogle, resetPassword, demoLogin } from "./api.js";
+import { configured, getUser, signIn, signUp, signInGoogle, resetPassword, demoLogin, homeFor } from "./api.js";
 
 const $ = (s) => document.querySelector(s);
 $("#back").innerHTML = icon("arrow").replace('class="icon', 'style="transform:scaleX(-1)" class="icon') + " Kembali";
@@ -10,15 +10,21 @@ initReveal();
 let mode = "in";
 const msg = $("#msg");
 
+const role = () => document.querySelector('input[name="role"]:checked').value;
+function syncShop() { $("#shopField").hidden = mode !== "up" || role() !== "maker"; }
+document.querySelectorAll('input[name="role"]').forEach((r) => r.addEventListener("change", syncShop));
+
 function setMode(m) {
   mode = m;
   const up = m === "up";
   $("#tabIn").classList.toggle("on", !up);
   $("#tabUp").classList.toggle("on", up);
   $("#nameField").hidden = !up;
+  $("#roleField").hidden = !up;
+  syncShop();
   $("#forgotWrap").hidden = up;
   $("#title").textContent = up ? "Buat akun baru" : "Selamat datang kembali";
-  $("#sub").textContent = up ? "Daftar gratis untuk mulai berbelanja produk custom." : "Masuk ke akun Craftorium kamu.";
+  $("#sub").textContent = up ? "Pilih peran: pembeli untuk belanja, maker untuk berjualan." : "Masuk ke akun Craftorium kamu.";
   $("#submit").textContent = up ? "Daftar" : "Masuk";
   $("#pass").autocomplete = up ? "new-password" : "current-password";
   msg.className = "msg";
@@ -27,7 +33,7 @@ $("#tabIn").onclick = () => setMode("in");
 $("#tabUp").onclick = () => setMode("up");
 if (location.hash === "#daftar") setMode("up");
 
-const go = () => (location.href = "/beranda.html");
+const go = async () => { const u = await getUser().catch(() => null); location.href = homeFor(u); };
 const busy = (b, on, label) => { b.disabled = on; if (label) b.textContent = on ? "Memproses…" : label; };
 
 $("#form").addEventListener("submit", async (e) => {
@@ -36,11 +42,12 @@ $("#form").addEventListener("submit", async (e) => {
   if (!email || !pass) return showMsg(msg, "Isi email dan kata sandi.");
   if (pass.length < 6) return showMsg(msg, "Kata sandi minimal 6 karakter.");
   if (mode === "up" && !name) return showMsg(msg, "Isi nama lengkap.");
+  if (mode === "up" && role() === "maker" && !$("#shop").value.trim()) return showMsg(msg, "Isi nama toko untuk akun maker.");
   const btn = $("#submit"), label = mode === "up" ? "Daftar" : "Masuk";
   busy(btn, true, label);
   try {
     if (mode === "up") {
-      const { needsConfirm } = await signUp(email, pass, name);
+      const { needsConfirm } = await signUp(email, pass, name, role(), $("#shop").value.trim());
       if (needsConfirm) { showMsg(msg, "Akun dibuat. Cek email kamu untuk konfirmasi, lalu masuk.", "ok"); busy(btn, false, label); return; }
       go();
     } else {
@@ -69,8 +76,9 @@ $("#forgot").onclick = async (e) => {
 if (!configured) {
   $("#demoBox").hidden = false;
   $("#demoUser").onclick = () => { demoLogin("customer"); go(); };
-  $("#demoAdmin").onclick = () => { demoLogin("admin"); location.href = "/admincraft"; };
+  $("#demoMaker").onclick = () => { demoLogin("maker"); go(); };
+  $("#demoAdmin").onclick = () => { location.href = "/admincraft"; };
 }
 
 // sudah login? langsung ke aplikasi
-getUser().then((u) => { if (u && !location.hash.includes("error")) go(); }).catch(() => {});
+getUser().then((u) => { if (u && !location.hash.includes("error")) location.href = homeFor(u); }).catch(() => {});

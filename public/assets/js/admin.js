@@ -2,21 +2,22 @@ import { icon, LOGO } from "./icons.js";
 import { pinBoxes } from "./pinboxes.js";
 import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
 import { listCategories, listArtisans } from "./api.js";
+import { mountChat, countUnread } from "./chat.js";
 import {
   configured, logoutAdmin, adminStats, adminUsers, adminProducts, saveProduct, uploadProductImage,
-  deleteProduct, adminOrders, setOrderStatus, changePin,
+  deleteProduct, adminOrders, setOrderStatus, changePin, chatAdapterAdmin,
 } from "./admin-api.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
-const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan", pengaturan: "Pengaturan" };
-const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"], pengaturan: ["shield", "Pengaturan"] };
+const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan", pesan: "Pesan", pengaturan: "Pengaturan" };
+const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"], pesan: ["chat", "Pesan"], pengaturan: ["shield", "Pengaturan"] };
 const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
-let cats = [], artisans = [];
+let cats = [], artisans = [], chatApi = null;
 
 export async function startAdmin() {
   $("#logo").innerHTML = LOGO;
-  $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t; });
+  $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t + (a.dataset.r === "pesan" ? `<b class="nav-dot" id="dot-pesan" hidden></b>` : ""); });
   $("#toApp").innerHTML = icon("home") + "Lihat Aplikasi";
   $("#logout").innerHTML = icon("logout") + "Keluar";
   $("#logout").onclick = () => { logoutAdmin(); location.reload(); };
@@ -24,6 +25,9 @@ export async function startAdmin() {
   $("#demoNote").hidden = configured;
   [cats, artisans] = await Promise.all([listCategories(), listArtisans()]);
   addEventListener("hashchange", route);
+  const ad = chatAdapterAdmin();
+  const upd = async () => { const n = await countUnread(ad); const d = $("#dot-pesan"); if (d) { d.textContent = n; d.hidden = n === 0; } };
+  upd(); ad.subscribe(upd);
   route();
 }
 
@@ -33,8 +37,9 @@ async function route() {
   $$(".side a[data-r]").forEach((a) => a.classList.toggle("on", a.dataset.r === name));
   $("#pageTitle").textContent = TITLES[name];
   const box = $("#content");
+  chatApi?.destroy(); chatApi = null;
   box.innerHTML = `<div class="empty">Memuat…</div>`;
-  try { await ({ ringkasan, pengguna, produk, pesanan, pengaturan })[name](box); }
+  try { await ({ ringkasan, pengguna, produk, pesanan, pesan, pengaturan })[name](box); }
   catch (e) { console.error(e); box.innerHTML = `<div class="empty">Gagal memuat: ${esc(e.message || e)}</div>`; }
 }
 
@@ -47,12 +52,18 @@ async function ringkasan(box) {
     <p style="color:var(--muted);font-size:.92rem">Tambah atau ubah produk (lengkap dengan gambar), pantau pengguna, dan perbarui status pesanan dari menu di samping.</p></div>`;
 }
 
+/* ---------- pesan ---------- */
+async function pesan(box) {
+  box.innerHTML = `<div id="chatBox"></div>`;
+  chatApi = mountChat($("#chatBox"), chatAdapterAdmin(), { emptyHint: "Belum ada percakapan. Pesan dari pembeli dan maker muncul di sini." });
+}
+
 /* ---------- pengguna ---------- */
 async function pengguna(box) {
   const rows = await adminUsers();
-  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Email</th><th>Telepon</th><th>Bergabung</th></tr></thead><tbody>
+  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Peran</th><th>Email</th><th>Telepon</th><th>Bergabung</th></tr></thead><tbody>
     ${rows.map((u) => `<tr><td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:36px;height:36px;font-size:.75rem">${esc(initials(u.full_name || u.email))}</div><b>${esc(u.full_name || "-")}</b></div></td>
-      <td>${esc(u.email || "-")}</td><td>${esc(u.phone || "-")}</td><td>${fmtDate(u.created_at)}</td></tr>`).join("")}
+      <td><span class="status">${esc(u.role || "customer")}</span></td><td>${esc(u.email || "-")}</td><td>${esc(u.phone || "-")}</td><td>${fmtDate(u.created_at)}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Belum ada pengguna.</div>`;
 }
 

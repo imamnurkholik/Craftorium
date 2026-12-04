@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
         });
       }
       case "users": {
-        const { data, error } = await db.from("profiles").select("id,email,full_name,avatar_url,phone,created_at").order("created_at", { ascending: false });
+        const { data, error } = await db.from("profiles").select("id,email,full_name,avatar_url,phone,role,created_at").order("created_at", { ascending: false });
         if (error) throw error;
         return json(data);
       }
@@ -134,6 +134,32 @@ Deno.serve(async (req) => {
         const { error } = await db.storage.from("product-images").upload(path, bin, { contentType: type, cacheControl: "31536000" });
         if (error) throw error;
         return json({ url: db.storage.from("product-images").getPublicUrl(path).data.publicUrl });
+      }
+      case "chatList": {
+        const { data, error } = await db.from("conversations").select("*, artisan:artisans(id,name)").order("last_message_at", { ascending: false }).limit(200);
+        if (error) throw error;
+        return json(data);
+      }
+      case "chatMessages": {
+        const { data, error } = await db.from("messages").select("*").eq("conversation_id", String(body.id)).order("created_at").limit(500);
+        if (error) throw error;
+        return json(data);
+      }
+      case "chatSend": {
+        const text = String(body.body ?? "").trim();
+        if (text.length < 1 || text.length > 2000) return fail("Pesan 1-2000 karakter");
+        const id = String(body.id);
+        const { data: conv } = await db.from("conversations").select("id").eq("id", id).maybeSingle();
+        if (!conv) return fail("Percakapan tidak ditemukan", 404);
+        const { error } = await db.from("messages").insert({ conversation_id: id, sender_id: null, sender_role: "admin", body: text });
+        if (error) throw error;
+        const now = new Date().toISOString();
+        await db.from("conversations").update({ last_message: text.slice(0, 140), last_sender_role: "admin", last_message_at: now, admin_read_at: now }).eq("id", id);
+        return json({ ok: true });
+      }
+      case "chatRead": {
+        await db.from("conversations").update({ admin_read_at: new Date().toISOString() }).eq("id", String(body.id));
+        return json({ ok: true });
       }
       default:
         return fail("Aksi tidak dikenal");

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Craftorium</title>
+  <meta name="theme-color" content="#FAF7F0">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/img/favicon-192.png">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+<header class="app-top">
+  <div class="container app-top-in">
+    <div id="logo"></div>
+    <nav class="app-nav" id="appNav" aria-label="Navigasi maker"></nav>
+    <a class="btn btn-outline btn-sm" id="toShop" href="/beranda.html?tampil=1"></a>
+    <button class="icon-btn" id="logout" aria-label="Keluar"></button>
+  </div>
+</header>
+
+<main class="app-main">
+  <div class="container">
+    <div class="sec-head" style="margin-bottom:20px"><span class="eyebrow" id="who"></span><h2 id="pageTitle"></h2></div>
+    <div id="content"><div class="empty">Memuat…</div></div>
+  </div>
+</main>
+
+<div class="modal-back" id="pm"><div class="modal" style="width:min(640px,100%);padding:28px" id="pmBody"></div></div>
+
+<script type="module" src="/assets/js/maker.js"></script>
+</body>
+</html>

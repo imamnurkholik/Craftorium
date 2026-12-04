@@ -2,8 +2,9 @@ import { icon, LOGO } from "./icons.js";
 import { initReveal, productCard, productImage, artisanCard, rupiah, esc, initials, toast, catIcon, fmtDate } from "./ui.js";
 import {
   configured, getUser, signOut, updateProfile, listCategories, listProducts, listArtisans,
-  getCart, addToCart, removeFromCart, checkout, myOrders,
+  getCart, addToCart, removeFromCart, checkout, myOrders, startChat, chatAdapter, subscribeChat, homeFor,
 } from "./api.js";
+import { mountChat, countUnread } from "./chat.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -11,15 +12,18 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const state = { user: null, cats: [], catMap: {}, artisans: [], products: [], cart: [], cat: "all", q: "", sort: "new", min: null, max: null, voucher: "" };
 const liked = new Set(JSON.parse(localStorage.getItem("cr_liked") || "[]"));
 
-const ROUTES = [["beranda", "Beranda", "home"], ["jelajah", "Jelajah", "compass"], ["pengrajin", "Pengrajin", "users"], ["keranjang", "Keranjang", "bag"], ["profil", "Profil", "user"]];
+const ROUTES = [["beranda", "Beranda", "home"], ["jelajah", "Jelajah", "compass"], ["pengrajin", "Pengrajin", "users"], ["keranjang", "Keranjang", "bag"], ["pesan", "Pesan", "chat"], ["profil", "Profil", "user"]];
 
 /* ---------- init ---------- */
 (async function init() {
   state.user = await getUser();
   if (!state.user) { location.replace("/login.html"); return; }
+  if (state.user.onboarded === false) { location.replace("/peran.html"); return; }
+  // maker punya halaman sendiri; ?tampil=1 = melihat aplikasi sebagai pembeli
+  if (state.user.role === "maker" && !new URLSearchParams(location.search).has("tampil")) { location.replace(homeFor(state.user)); return; }
 
   $("#logo").innerHTML = LOGO;
-  $("#appNav").innerHTML = ROUTES.map(([r, t, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${t}</span></a>`).join("");
+  $("#appNav").innerHTML = ROUTES.map(([r, t, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${t}</span>${r === "pesan" ? `<b class="nav-dot" id="dot-pesan" hidden></b>` : ""}</a>`).join("");
   $("#bellBtn").innerHTML = `${icon("bell")}`;
   $("#cartBtn").innerHTML = `${icon("bag")}<span class="dot" id="cartDot" hidden>0</span>`;
   $("#icSearch").innerHTML = icon("search"); $("#icSearch2").innerHTML = icon("search");
@@ -36,12 +40,20 @@ const ROUTES = [["beranda", "Beranda", "home"], ["jelajah", "Jelajah", "compass"
 
   bind();
   route();
+  watchUnread();
   addEventListener("hashchange", route);
   if (!configured) {
     const b = document.createElement("div"); b.className = "demo-banner"; b.textContent = "Mode demo — data tersimpan di browser ini saja. Hubungkan Supabase untuk data nyata.";
     document.body.prepend(b);
   }
 })();
+
+/* titik merah di menu Pesan saat ada chat belum dibaca */
+function watchUnread() {
+  const ad = chatAdapter(state.user);
+  const upd = async () => { const n = await countUnread(ad); const d = $("#dot-pesan"); if (d) { d.textContent = n; d.hidden = n === 0; } };
+  upd(); subscribeChat(upd);
+}
 
 function renderUserChip() {
   const u = state.user;
@@ -61,9 +73,10 @@ async function refreshCart() {
 function route() {
   const r = (location.hash.replace("#/", "") || "beranda").split("?")[0];
   const name = ROUTES.some(([x]) => x === r) ? r : "beranda";
+  if (name !== "pesan" && chatApi) { chatApi.destroy(); chatApi = null; }
   $$(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + name));
   $$("#appNav a").forEach((a) => a.classList.toggle("on", a.dataset.r === name));
-  ({ beranda: renderHome, jelajah: renderExplore, pengrajin: renderArtisans, keranjang: renderCart, profil: renderProfile })[name]();
+  ({ beranda: renderHome, jelajah: renderExplore, pengrajin: renderArtisans, keranjang: renderCart, pesan: renderChat, profil: renderProfile })[name]();
   scrollTo({ top: 0, behavior: "instant" });
   initReveal($("#v-" + name));
   if (state.focusQ2 && name === "jelajah") {
@@ -110,11 +123,30 @@ function renderExplore() {
   $("#grid").innerHTML = rows.length ? rows.map(cardHtml).join("") : `<div class="empty" style="grid-column:1/-1">Belum ada produk yang cocok. Coba ubah kata kunci atau filter.</div>`;
 }
 
+let chatApi = null;
+function renderChat() {
+  chatApi?.destroy();
+  const openId = new URLSearchParams(location.hash.split("?")[1] || "").get("c");
+  $("#chatBox").innerHTML = "";
+  chatApi = mountChat($("#chatBox"), chatAdapter(state.user), {
+    openId, emptyHint: "Belum ada percakapan. Buka halaman Pengrajin lalu tekan Chat, atau hubungi admin.",
+  });
+}
+async function openChat(kind, artisanId) {
+  try {
+    const id = await startChat(state.user, kind, artisanId);
+    closeModals();
+    location.hash = "#/pesan?c=" + encodeURIComponent(id);
+    if (chatApi) { await chatApi.refresh(); chatApi.open(id); }
+  } catch (e) { toast(e.message || "Gagal membuka chat"); }
+}
+
 function renderArtisans() {
   $("#artisanList").innerHTML = state.artisans.map((a) => {
     const prods = state.products.filter((p) => p.artisan?.id === a.id).slice(0, 4);
     return `<div data-reveal="up">${artisanCard(a)}
-      <p style="margin:12px 4px 14px;color:var(--muted);font-size:.92rem">${esc(a.bio || "")}</p>
+      <p style="margin:12px 4px 10px;color:var(--muted);font-size:.92rem">${esc(a.bio || "")}</p>
+      <button class="btn btn-outline btn-sm" style="margin:0 0 16px 4px" data-chat="${esc(a.id)}">${icon("chat")} Chat dengan toko</button>
       <div class="sec-row" style="margin:0 0 12px"><h3 style="font-size:1rem">Karya Pilihan Studio Ini</h3></div>
       <div class="grid-products">${prods.length ? prods.map(cardHtml).join("") : `<div class="empty" style="grid-column:1/-1">Belum ada karya.</div>`}</div></div>`;
   }).join("");
@@ -202,6 +234,7 @@ function openProduct(id) {
           <div class="qty"><button id="qm" aria-label="Kurangi">−</button><b id="qv">1</b><button id="qp" aria-label="Tambah">+</button></div>
           <button class="btn btn-primary" style="flex:1" id="addBtn">${icon("bag")} Tambah ke Keranjang</button>
         </div>
+        ${p.artisan?.id ? `<button class="btn btn-outline btn-block" style="margin-top:12px" data-chat="${esc(p.artisan.id)}">${icon("chat")} Chat penjual</button>` : ""}
       </div></div>`;
   $("#pm").classList.add("on");
   $("#pmClose").onclick = closeModals;
@@ -228,6 +261,8 @@ function bind() {
       const id = heart.dataset.heart; liked.has(id) ? liked.delete(id) : liked.add(id);
       localStorage.setItem("cr_liked", JSON.stringify([...liked])); heart.classList.toggle("on"); return;
     }
+    const ch = t.closest("[data-chat]"); if (ch) return openChat("shop", ch.dataset.chat);
+    if (t.closest("[data-support]")) return openChat("support");
     const card = t.closest(".pcard"); if (card) return openProduct(card.dataset.id);
     const g = t.closest("[data-go]"); if (g) return go(g.dataset.go);
     const cat = t.closest("[data-cat]"); if (cat) { state.cat = cat.dataset.cat; return go("jelajah"); }

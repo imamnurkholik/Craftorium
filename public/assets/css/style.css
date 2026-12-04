@@ -388,3 +388,58 @@ tr:hover td{background:#FFFCF6}
 .pin-card .logo-full{margin:0 auto;width:min(100%,260px)}
 .foot-logo img{width:160px;height:auto;display:block}
 @media (max-width:640px){.app-top .logo-hands{display:none}.app-top .logo-word{width:128px}}
+
+/* ---------- chat ---------- */
+.chat{display:grid;grid-template-columns:330px 1fr;height:min(680px,calc(100dvh - 190px));min-height:420px;background:#fff;border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.chat-list{border-right:1px solid var(--line);overflow-y:auto;background:#FFFCF6}
+.chat-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--line);position:relative;transition:background .2s}
+.chat-item:hover{background:var(--sand)}
+.chat-item.on{background:#F3E4C8}
+.chat-item .avatar{flex:none;width:42px;height:42px;font-size:.8rem}
+.ci-body{min-width:0;flex:1}
+.ci-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ci-top b{color:var(--b900);font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ci-top time{font-size:.7rem;color:var(--muted);flex:none}
+.ci-body p{font-size:.82rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.chat-item.unread .ci-body p{color:var(--b900);font-weight:700}
+.ci-dot{width:10px;height:10px;border-radius:50%;background:var(--amber);flex:none}
+.chat-pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+.chat-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.chat-head .avatar{width:40px;height:40px;font-size:.78rem;flex:none}
+.chat-head b{display:block;color:var(--b900)}
+.chat-head small{color:var(--muted);font-size:.78rem}
+.chat-back{display:none;transform:scaleX(-1)}
+.chat-msgs{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:8px;background:#FBF8F1}
+.msg-row{display:flex}
+.msg-row.mine{justify-content:flex-end}
+.bubble{max-width:min(78%,460px);padding:9px 13px 6px;border-radius:16px 16px 16px 4px;background:#fff;border:1px solid var(--line);color:var(--ink);font-size:.92rem;line-height:1.45;overflow-wrap:anywhere}
+.msg-row.mine .bubble{background:var(--b700);border-color:var(--b700);color:#fff;border-radius:16px 16px 4px 16px}
+.bubble.admin{background:var(--amber-soft);border-color:#F2D58F;color:#5A3A06}
+.bubble small{display:block;font-weight:800;font-size:.7rem;margin-bottom:2px}
+.bubble time{display:block;text-align:right;font-size:.66rem;opacity:.65;margin-top:3px}
+.chat-form{display:flex;gap:10px;align-items:flex-end;padding:12px;border-top:1px solid var(--line);background:#fff}
+.chat-form textarea{min-height:44px;max-height:120px;resize:none;border-radius:14px}
+.chat-form .btn{width:46px;height:46px;padding:0;display:grid;place-items:center;flex:none}
+.chat-none,.chat-empty{display:grid;place-items:center;align-content:center;gap:8px;color:var(--muted);text-align:center;padding:30px;height:100%;font-size:.9rem}
+.chat-none .icon,.chat-empty .icon{width:34px;height:34px;opacity:.5}
+.chat-pane>.chat-none{flex:1}
+.nav-dot{position:absolute;top:4px;right:calc(50% - 20px);min-width:16px;height:16px;border-radius:99px;background:var(--rose);color:#fff;font-size:.62rem;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.app-nav a,.side a,.mk-nav a{position:relative}
+@media (max-width:760px){
+  .chat{grid-template-columns:1fr;height:calc(100dvh - 200px);border-radius:18px}
+  .chat-pane{display:none}
+  .chat.show-pane .chat-list{display:none}
+  .chat.show-pane .chat-pane{display:flex}
+  .chat-back{display:grid}
+  .bubble{max-width:86%}
+}
+
+/* ---------- pilih peran ---------- */
+.role-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.role-opt{position:relative;cursor:pointer}
+.role-opt input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.role-opt span{display:block;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;transition:.2s}
+.role-opt b{display:block;color:var(--b900);font-size:.92rem}
+.role-opt small{color:var(--muted);font-size:.76rem;font-weight:500}
+.role-opt input:checked+span{border-color:var(--b600);background:var(--amber-soft);box-shadow:0 0 0 3px rgba(122,74,43,.12)}
+.role-opt input:focus-visible+span{outline:2px solid var(--b600);outline-offset:2px}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Craftorium</title>
+  <meta name="theme-color" content="#FAF7F0">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+<div class="pin-wrap">
+  <form class="pin-card" id="form" novalidate style="width:min(480px,100%)">
+    <div id="logo"></div>
+    <h1>Kamu mau masuk sebagai apa?</h1>
+    <p class="sub">Pilih sekali di awal. Pembeli belanja produk custom, maker membuka dan mengelola tokonya sendiri.</p>
+    <div class="msg" id="msg" role="alert"></div>
+    <div class="role-pick" role="radiogroup" aria-label="Peran">
+      <label class="role-opt"><input type="radio" name="role" value="customer" checked><span><b>Pembeli</b><small>Belanja &amp; chat dengan maker</small></span></label>
+      <label class="role-opt"><input type="radio" name="role" value="maker"><span><b>Maker</b><small>Jual karya &amp; kelola toko</small></span></label>
+    </div>
+    <div class="field" id="shopField" hidden style="margin-top:16px">
+      <label for="shop">Nama toko</label>
+      <input class="input" id="shop" placeholder="Mis. Bandung Craft Studio" maxlength="60">
+    </div>
+    <button class="btn btn-primary btn-block" id="go" type="submit" style="margin-top:20px">Lanjutkan</button>
+    <p class="pin-foot"><button type="button" class="link" id="out" style="color:var(--b600);font-weight:700">Keluar</button></p>
+  </form>
+</div>
+<script type="module" src="/assets/js/peran.js"></script>
+</body>
+</html>

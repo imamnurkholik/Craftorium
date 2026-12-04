@@ -47,6 +47,17 @@
           <label for="name">Nama lengkap</label>
           <input class="input" id="name" autocomplete="name" placeholder="Nama kamu">
         </div>
+        <div class="field" id="roleField" hidden>
+          <label id="roleLabel">Daftar sebagai</label>
+          <div class="role-pick" role="radiogroup" aria-labelledby="roleLabel">
+            <label class="role-opt"><input type="radio" name="role" value="customer" checked><span><b>Pembeli</b><small>Belanja produk custom</small></span></label>
+            <label class="role-opt"><input type="radio" name="role" value="maker"><span><b>Maker</b><small>Jual karya &amp; kelola toko</small></span></label>
+          </div>
+        </div>
+        <div class="field" id="shopField" hidden>
+          <label for="shop">Nama toko</label>
+          <input class="input" id="shop" autocomplete="organization" placeholder="Mis. Bandung Craft Studio" maxlength="60">
+        </div>
         <div class="field">
           <label for="email">Email</label>
           <input class="input" id="email" type="email" autocomplete="email" placeholder="nama@email.com" required>
@@ -63,7 +74,8 @@
         <b>Mode demo</b> — Supabase belum terhubung, jadi login email &amp; Google belum aktif. Pratinjau tampilan dengan:
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
           <button class="btn btn-primary btn-sm" id="demoUser" type="button">Masuk sebagai Pengguna</button>
-          <button class="btn btn-outline btn-sm" id="demoAdmin" type="button">Masuk sebagai Admin</button>
+          <button class="btn btn-outline btn-sm" id="demoMaker" type="button">Masuk sebagai Maker</button>
+          <button class="btn btn-outline btn-sm" id="demoAdmin" type="button">Buka /admincraft</button>
         </div>
       </div>
     </div>
