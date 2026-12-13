@@ -27,9 +27,10 @@ export function productCard(p, catName = "", { heart = false, liked = false } = 
 }
 
 export function artisanCard(a) {
-  return `<div class="artisan">
-    <div class="avatar">${esc(initials(a.name))}</div>
-    <div><b>${esc(a.name)} ${a.verified ? icon("badge") : ""}</b><p>${esc(a.specialty || "")}</p><small>${icon("pin")}${esc(a.location || "")}</small></div>
+  const av = a.logo_url ? `<div class="avatar"><img src="${esc(a.logo_url)}" alt=""></div>` : `<div class="avatar">${esc(initials(a.name))}</div>`;
+  return `<div class="artisan" role="link" tabindex="0" data-artisan="${esc(a.id)}" aria-label="Lihat profil ${esc(a.name)}">
+    ${av}
+    <div><b>${esc(a.name)} ${a.verified ? icon("badge") : ""}</b>${a.specialty ? `<p>${esc(a.specialty)}</p>` : ""}${a.location ? `<small>${icon("pin")}${esc(a.location)}</small>` : ""}</div>
   </div>`;
 }
 

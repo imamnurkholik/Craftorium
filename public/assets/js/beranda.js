@@ -73,11 +73,11 @@ async function refreshCart() {
 /* ---------- routing ---------- */
 function route() {
   const r = (location.hash.replace("#/", "") || "beranda").split("?")[0];
-  const name = ROUTES.some(([x]) => x === r) ? r : "beranda";
+  const name = r === "toko" || ROUTES.some(([x]) => x === r) ? r : "beranda";
   if (name !== "pesan" && chatApi) { chatApi.destroy(); chatApi = null; }
   $$(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + name));
-  $$("#appNav a").forEach((a) => a.classList.toggle("on", a.dataset.r === name));
-  ({ beranda: renderHome, jelajah: renderExplore, pengrajin: renderArtisans, keranjang: renderCart, pesan: renderChat, profil: renderProfile })[name]();
+  $$("#appNav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (name === "toko" ? "pengrajin" : name)));
+  ({ beranda: renderHome, jelajah: renderExplore, pengrajin: renderArtisans, toko: renderShop, keranjang: renderCart, pesan: renderChat, profil: renderProfile })[name]();
   scrollTo({ top: 0, behavior: "instant" });
   initReveal($("#v-" + name));
   if (state.focusQ2 && name === "jelajah") {
@@ -122,6 +122,30 @@ function renderExplore() {
   const rows = sorted(filtered());
   $("#countTxt").textContent = rows.length + " Produk Ditemukan";
   $("#grid").innerHTML = rows.length ? rows.map(cardHtml).join("") : `<div class="empty" style="grid-column:1/-1">Belum ada produk yang cocok. Coba ubah kata kunci atau filter.</div>`;
+}
+
+/* ---------- profil toko pengrajin ---------- */
+function renderShop() {
+  const id = new URLSearchParams(location.hash.split("?")[1] || "").get("id");
+  const a = state.artisans.find((x) => String(x.id) === id), box = $("#shopBox");
+  if (!a) { box.innerHTML = `<div class="empty">Pengrajin tidak ditemukan.<p style="margin-top:12px"><button class="btn btn-primary btn-sm" data-go="pengrajin">Lihat semua pengrajin</button></p></div>`; return; }
+  const prods = state.products.filter((p) => p.artisan?.id === a.id);
+  const rated = prods.filter((p) => Number(p.rating) > 0);
+  const avg = rated.length ? (rated.reduce((s, p) => s + Number(p.rating), 0) / rated.length).toFixed(1) : null;
+  box.innerHTML = `<button class="btn btn-ghost btn-sm" data-go="pengrajin" style="margin:0 0 10px -10px">${icon("arrow").replace('class="icon', 'style="transform:scaleX(-1)" class="icon')} Semua pengrajin</button>
+    <section class="shop" data-reveal="up">
+      <div class="shop-banner" ${a.banner_url ? `style="background-image:url('${esc(a.banner_url)}')"` : ""}></div>
+      <div class="shop-head">
+        <div class="avatar shop-av">${a.logo_url ? `<img src="${esc(a.logo_url)}" alt="">` : esc(initials(a.name))}</div>
+        <div class="shop-id"><h2>${esc(a.name)} ${a.verified ? icon("badge") : ""}</h2>
+          ${a.specialty ? `<p>${esc(a.specialty)}</p>` : ""}${a.location ? `<small>${icon("pin")}${esc(a.location)}</small>` : ""}</div>
+        <button class="btn btn-primary" data-chat="${esc(a.id)}">${icon("chat")} Chat dengan toko</button>
+      </div>
+      <p class="shop-bio">${esc(a.bio || "Pengrajin ini belum menulis profil singkat.")}</p>
+      <div class="shop-stats"><div><b>${prods.length}</b><span>Produk</span></div>${avg ? `<div><b>${avg}</b><span>Rating rata-rata</span></div>` : ""}${a.verified ? `<div><b>Terverifikasi</b><span>oleh Craftorium</span></div>` : ""}</div>
+    </section>
+    <div class="sec-row"><h3>Produk dari ${esc(a.name)}</h3><span>${prods.length} produk</span></div>
+    <div class="grid-products">${prods.length ? prods.map(cardHtml).join("") : `<div class="empty" style="grid-column:1/-1">Toko ini belum punya produk aktif.</div>`}</div>`;
 }
 
 let chatApi = null;
@@ -387,6 +411,7 @@ function bind() {
     const ch = t.closest("[data-chat]"); if (ch) return openChat("shop", ch.dataset.chat);
     if (t.closest("[data-support]")) return openChat("support");
     const card = t.closest(".pcard"); if (card) return openProduct(card.dataset.id);
+    const ar = t.closest("[data-artisan]"); if (ar) return go("toko?id=" + encodeURIComponent(ar.dataset.artisan));
     const g = t.closest("[data-go]"); if (g) return go(g.dataset.go);
     const cat = t.closest("[data-cat]"); if (cat) { state.cat = cat.dataset.cat; return go("jelajah"); }
     const pill = t.closest("[data-pill]"); if (pill) { state.cat = pill.dataset.pill; return renderExplore(); }
@@ -408,7 +433,8 @@ function bind() {
     }
     if (t.classList.contains("modal-back")) closeModals();
   });
-  addEventListener("keydown", (e) => { if (e.key === "Escape") closeModals(); if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("pcard")) { e.preventDefault(); openProduct(e.target.dataset.id); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") closeModals(); if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("pcard")) { e.preventDefault(); openProduct(e.target.dataset.id); }
+    if (e.key === "Enter" && e.target.dataset?.artisan) go("toko?id=" + encodeURIComponent(e.target.dataset.artisan)); });
 
   $("#cartBtn").onclick = () => go("keranjang");
   $("#bellBtn").onclick = () => $("#nm").classList.add("on");
