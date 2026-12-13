@@ -3,9 +3,11 @@ import { pinBoxes } from "./pinboxes.js";
 import { rupiah, esc, fmtDate, toast, initials } from "./ui.js";
 import { listCategories, listArtisans } from "./api.js";
 import { mountChat, countUnread } from "./chat.js";
+import { variantEditor } from "./variants-editor.js";
+import { variantRows, priceRange, shipOf, payOf, PAY_STATUS } from "./checkout-options.js";
 import {
   configured, logoutAdmin, adminStats, adminUsers, adminProducts, saveProduct, uploadProductImage,
-  deleteProduct, adminOrders, setOrderStatus, changePin, chatAdapterAdmin,
+  deleteProduct, adminOrders, setOrderStatus, changePin, chatAdapterAdmin, getPaySettings, savePaySettings, setPaymentStatus,
 } from "./admin-api.js";
 
 const $ = (s) => document.querySelector(s);
@@ -74,7 +76,7 @@ async function produk(box) {
     <div class="table-wrap"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Pengrajin</th><th>Harga</th><th>Status</th><th></th></tr></thead><tbody>
     ${rows.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.featured ? ` <span class="status baru">unggulan</span>` : ""}</td>
       <td>${esc(cats.find((c) => c.slug === p.category)?.name || "-")}</td><td>${esc(p.artisan?.name || "-")}</td>
-      <td>${rupiah(p.price)}</td><td><span class="status ${p.active === false ? "batal" : "selesai"}">${p.active === false ? "nonaktif" : "aktif"}</span></td>
+      <td>${(() => { const r = priceRange(p); return r.min === r.max ? rupiah(r.min) : rupiah(r.min) + " – " + rupiah(r.max); })()}</td><td><span class="status ${p.active === false ? "batal" : "selesai"}">${p.active === false ? "nonaktif" : "aktif"}</span></td>
       <td><div class="row-actions"><button class="btn btn-outline btn-sm" data-edit="${esc(p.id)}">${icon("edit")}</button><button class="btn btn-danger btn-sm" data-del="${esc(p.id)}">${icon("trash")}</button></div></td></tr>`).join("") || `<tr><td colspan="6"><div class="empty" style="border:0">Belum ada produk.</div></td></tr>`}
     </tbody></table></div>`;
   $("#addP").onclick = () => productForm();
@@ -90,11 +92,11 @@ function productForm(p = {}) {
   f.innerHTML = `<h3 style="color:var(--b900);margin-bottom:16px">${p.id ? "Ubah" : "Tambah"} Produk</h3>
     <form id="pf" class="form-grid">
       <div class="field full"><label>Nama produk</label><input class="input" name="name" required value="${esc(p.name || "")}"></div>
-      <div class="field"><label>Harga (Rp)</label><input class="input" name="price" type="number" min="0" required value="${p.price ?? ""}"></div>
+      <div class="field"><label>Harga (Rp)</label><input class="input" name="price" type="number" min="0" value="${p.variants?.length ? "" : (p.price ?? "")}" placeholder="Jika tanpa varian"></div>
       <div class="field"><label>Rating</label><input class="input" name="rating" type="number" step="0.1" min="0" max="5" value="${p.rating ?? 4.8}"></div>
       <div class="field"><label>Kategori</label><select class="input" name="category">${cats.map((c) => `<option value="${esc(c.slug)}" ${p.category === c.slug ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
       <div class="field"><label>Pengrajin</label><select class="input" name="artisan_id"><option value="">—</option>${artisans.map((a) => `<option value="${esc(a.id)}" ${(p.artisan?.id || p.artisan_id) === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>
-      <div class="field full"><label>Varian / ukuran (pisahkan koma)</label><input class="input" name="variants" placeholder="S, M, L, XL" value="${esc((p.variants || []).join(", "))}"></div>
+      <div class="field full" id="pvar"></div>
       <div class="field full"><label>Gambar produk</label>
         <input type="hidden" name="image_url" value="${esc(p.image_url || "")}">
         <div class="img-up">
@@ -113,6 +115,7 @@ function productForm(p = {}) {
     </form>`;
   $("#pm").classList.add("on");
   $("#pcancel").onclick = () => $("#pm").classList.remove("on");
+  const ved = variantEditor($("#pvar"), variantRows(p));
   let pending = null;           // file gambar baru yang dipilih (diunggah saat Simpan)
   let previewUrl = null;
   const setPreview = (src) => {
@@ -140,7 +143,7 @@ function productForm(p = {}) {
     try {
       if (pending) e.target.image_url.value = await uploadProductImage(pending);
       const d = Object.fromEntries(new FormData(e.target));
-      d.featured = e.target.featured.checked; d.active = e.target.active.checked; d.id = p.id;
+      d.variant_rows = ved.rows(); d.featured = e.target.featured.checked; d.active = e.target.active.checked; d.id = p.id;
       await saveProduct(d);
       $("#pm").classList.remove("on"); toast("Produk disimpan"); route();
     } catch (err) { toast(err.message || "Gagal menyimpan"); }
@@ -151,13 +154,18 @@ function productForm(p = {}) {
 /* ---------- pesanan ---------- */
 async function pesanan(box) {
   const rows = await adminOrders();
-  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Item</th><th>Total</th><th>Status</th></tr></thead><tbody>
+  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Item</th><th>Pengiriman</th><th>Pembayaran</th><th>Total</th><th>Status</th></tr></thead><tbody>
     ${rows.map((o) => `<tr><td><b>#${esc(String(o.id).slice(0, 8))}</b><div style="font-size:.78rem;color:var(--muted)">${fmtDate(o.created_at)}</div></td>
       <td>${esc(o.user_email || "-")}</td>
       <td style="max-width:260px;font-size:.82rem">${(o.items || []).map((i) => `${i.qty}× ${esc(i.product_name)}${i.variant ? " (" + esc(i.variant) + ")" : ""}${i.note ? ` <i style="color:var(--muted)">— ${esc(i.note)}</i>` : ""}`).join("<br>")}</td>
+      <td style="max-width:220px;font-size:.82rem"><b>${esc(shipOf(o.shipping_method)?.name || "-")}</b>${o.shipping_cost ? " · " + rupiah(o.shipping_cost) : ""}${o.ship_address ? `<br>${esc(o.ship_name || "")} · ${esc(o.ship_phone || "")}<br><span style="color:var(--muted)">${esc(o.ship_address)}</span>` : ""}</td>
+      <td style="font-size:.82rem"><b>${esc(payOf(o.payment_method)?.name || "-")}</b>${o.payment_method ? `<br><select class="select" data-pid="${esc(o.id)}" aria-label="Status pembayaran">${Object.entries(PAY_STATUS).map(([k, v]) => `<option value="${k}" ${o.payment_status === k ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}</td>
       <td><b>${rupiah(o.total)}</b>${o.voucher ? `<div style="font-size:.75rem;color:var(--ok)">${esc(o.voucher)}</div>` : ""}</td>
       <td><select class="select" data-oid="${esc(o.id)}">${STATUSES.map((s) => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Belum ada pesanan.</div>`;
+  box.querySelectorAll("select[data-pid]").forEach((s) => s.onchange = async () => {
+    try { await setPaymentStatus(s.dataset.pid, s.value); toast("Status pembayaran diperbarui"); } catch (e) { toast(e.message); route(); }
+  });
   box.querySelectorAll("select[data-oid]").forEach((s) => s.onchange = async () => {
     try { await setOrderStatus(s.dataset.oid, s.value); toast("Status diperbarui"); } catch (e) { toast(e.message); route(); }
   });
@@ -165,7 +173,21 @@ async function pesanan(box) {
 
 /* ---------- pengaturan: ganti PIN ---------- */
 async function pengaturan(box) {
-  box.innerHTML = `<form class="panel" id="pinChange" style="max-width:460px" novalidate autocomplete="off">
+  const st = await getPaySettings().catch(() => ({}));
+  box.innerHTML = `<form class="panel" id="payForm" style="max-width:560px;margin-bottom:22px" novalidate>
+    <h3 style="color:var(--b900);margin-bottom:4px">Info pembayaran</h3>
+    <p style="color:var(--muted);font-size:.9rem;margin-bottom:18px">Ditampilkan ke pembeli setelah checkout dengan metode transfer bank atau QRIS.</p>
+    <div class="form-grid">
+      <div class="field"><label for="pbn">Nama bank</label><input class="input" id="pbn" maxlength="40" placeholder="Mis. BCA" value="${esc(st.pay_bank_name || "")}"></div>
+      <div class="field"><label for="pba">Nomor rekening</label><input class="input" id="pba" maxlength="30" inputmode="numeric" value="${esc(st.pay_bank_account || "")}"></div>
+      <div class="field full"><label for="pbh">Atas nama</label><input class="input" id="pbh" maxlength="60" value="${esc(st.pay_bank_holder || "")}"></div>
+      <div class="field full"><label>Kode QRIS</label><input type="hidden" id="pqr" value="${esc(st.pay_qris_url || "")}">
+        <div class="img-up"><div class="img-prev" id="qrPrev">${st.pay_qris_url ? `<img src="${esc(st.pay_qris_url)}" alt="">` : "Belum ada"}</div>
+        <div class="img-act"><label class="btn btn-outline btn-sm" for="qrFile">Pilih gambar QRIS</label><input id="qrFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" class="btn btn-ghost btn-sm" id="qrClear" ${st.pay_qris_url ? "" : "hidden"}>Hapus</button></div></div></div>
+    </div>
+    <button class="btn btn-primary" type="submit" style="margin-top:8px">Simpan info pembayaran</button></form>
+    <form class="panel" id="pinChange" style="max-width:460px" novalidate autocomplete="off">
     <h3 style="color:var(--b900);margin-bottom:4px">Ganti PIN admin</h3>
     <p style="color:var(--muted);font-size:.9rem;margin-bottom:20px">PIN 6 angka ini satu-satunya kunci halaman /admincraft. Jaga kerahasiaannya.</p>
     <div class="msg" id="pcMsg" role="alert"></div>
@@ -173,6 +195,19 @@ async function pengaturan(box) {
     <div class="pin-group"><label>PIN baru</label><div class="pin-boxes" data-pin="pin"></div></div>
     <div class="pin-group"><label>Konfirmasi PIN baru</label><div class="pin-boxes" data-pin="confirm"></div></div>
     <button class="btn btn-primary" id="pcSubmit" type="submit" disabled>Simpan PIN baru</button></form>`;
+  let qrFile = null;
+  $("#qrFile").onchange = (e) => { const f = e.target.files[0]; if (!f) return; qrFile = f; $("#qrPrev").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`; $("#qrClear").hidden = false; };
+  $("#qrClear").onclick = () => { qrFile = null; $("#qrFile").value = ""; $("#pqr").value = ""; $("#qrPrev").textContent = "Belum ada"; $("#qrClear").hidden = true; };
+  $("#payForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = e.target.querySelector('button[type="submit"]'); b.disabled = true;
+    try {
+      const url = qrFile ? await uploadProductImage(qrFile) : $("#pqr").value;
+      await savePaySettings({ pay_bank_name: $("#pbn").value.trim(), pay_bank_account: $("#pba").value.trim(), pay_bank_holder: $("#pbh").value.trim(), pay_qris_url: url });
+      $("#pqr").value = url; qrFile = null; toast("Info pembayaran disimpan");
+    } catch (err) { toast(err.message || "Gagal menyimpan"); }
+    finally { b.disabled = false; }
+  };
   const refresh = () => { $("#pcSubmit").disabled = !(old.value.length === 6 && pin.value.length === 6 && confirm.value.length === 6); };
   const old = pinBoxes(box.querySelector('[data-pin="old"]'), refresh);
   const pin = pinBoxes(box.querySelector('[data-pin="pin"]'), refresh);

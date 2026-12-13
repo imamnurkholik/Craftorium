@@ -2,9 +2,10 @@ import { icon, LOGO } from "./icons.js";
 import { initReveal, productCard, productImage, artisanCard, rupiah, esc, initials, toast, catIcon, fmtDate } from "./ui.js";
 import {
   configured, getUser, signOut, updateProfile, listCategories, listProducts, listArtisans,
-  getCart, addToCart, removeFromCart, checkout, myOrders, startChat, chatAdapter, subscribeChat, homeFor,
+  getCart, addToCart, removeFromCart, checkout, myOrders, startChat, chatAdapter, subscribeChat, homeFor, confirmPayment, getPaySettings,
 } from "./api.js";
 import { mountChat, countUnread } from "./chat.js";
+import { unitPrice, SHIPPING, PAYMENTS, shipOf, payOf, PAY_STATUS } from "./checkout-options.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -152,32 +153,146 @@ function renderArtisans() {
   }).join("");
 }
 
-const subtotal = () => state.cart.reduce((s, i) => s + i.qty * i.product.price, 0);
+const linePrice = (i) => unitPrice(i.product, i.variant);
+const subtotal = () => state.cart.reduce((s, i) => s + i.qty * linePrice(i), 0);
+const discount = () => (state.voucher === "CRAFT20" ? Math.round(subtotal() * 0.2) : 0);
 function renderCart() {
+  state.co = null;
   const box = $("#cartBox");
   if (!state.cart.length) {
     box.innerHTML = `<div class="empty">${icon("bag")}<p style="margin:10px 0 16px">Keranjangmu masih kosong.</p><button class="btn btn-primary" data-go="jelajah">Jelajahi Produk</button></div>`;
     return;
   }
-  const disc = state.voucher === "CRAFT20" ? Math.round(subtotal() * 0.2) : 0;
-  box.innerHTML = `<div style="display:grid;grid-template-columns:1fr 360px;gap:22px" class="cart-layout">
+  const disc = discount();
+  box.innerHTML = `<div class="cart-layout">
     <div style="display:grid;gap:12px;align-content:start">${state.cart.map((i) => `
       <div class="cart-row">
         ${productImage(i.product, "", { badge: false })}
-        <div><b>${esc(i.product.name)}</b><small>${i.variant ? "Varian: " + esc(i.variant) + " · " : ""}Jumlah: ${i.qty}</small>${i.note ? `<small>Catatan: ${esc(i.note)}</small>` : ""}<span class="price" style="font-size:.9rem">${rupiah(i.qty * i.product.price)}</span></div>
+        <div><b>${esc(i.product.name)}</b><small>${i.variant ? "Varian: " + esc(i.variant) + " · " : ""}${rupiah(linePrice(i))} × ${i.qty}</small>${i.note ? `<small>Catatan: ${esc(i.note)}</small>` : ""}<span class="price" style="font-size:.9rem">${rupiah(i.qty * linePrice(i))}</span></div>
         <button class="icon-btn" data-rm="${esc(i.id)}" aria-label="Hapus">${icon("trash")}</button>
       </div>`).join("")}</div>
-    <div class="panel" style="align-self:start;position:sticky;top:90px">
+    <div class="panel sum-panel">
       <h3 style="color:var(--b900);margin-bottom:14px">Ringkasan</h3>
       <div class="field"><label for="vc">Kode voucher</label>
         <div style="display:flex;gap:8px"><input class="input" id="vc" placeholder="CRAFT20" value="${esc(state.voucher)}"><button class="btn btn-outline btn-sm" id="vcApply">Pakai</button></div></div>
-      <div class="field"><label for="cnote">Catatan pesanan</label><textarea class="input" id="cnote" placeholder="Opsional"></textarea></div>
-      <div style="display:flex;justify-content:space-between;font-size:.92rem;margin:6px 0"><span>Subtotal</span><b>${rupiah(subtotal())}</b></div>
-      ${disc ? `<div style="display:flex;justify-content:space-between;font-size:.92rem;margin:6px 0;color:var(--ok)"><span>Diskon CRAFT20</span><b>- ${rupiah(disc)}</b></div>` : ""}
-      <div style="display:flex;justify-content:space-between;font-size:1.1rem;margin:12px 0 18px;padding-top:12px;border-top:1px solid var(--line)"><span>Total</span><b class="price">${rupiah(subtotal() - disc)}</b></div>
-      <button class="btn btn-primary btn-block" id="co">Checkout</button>
+      <div class="field"><label for="cnote">Catatan pesanan</label><textarea class="input" id="cnote" placeholder="Opsional">${esc(state.note || "")}</textarea></div>
+      <div class="sum-row"><span>Subtotal</span><b>${rupiah(subtotal())}</b></div>
+      ${disc ? `<div class="sum-row" style="color:var(--ok)"><span>Diskon CRAFT20</span><b>- ${rupiah(disc)}</b></div>` : ""}
+      <div class="sum-row sum-total"><span>Total barang</span><b class="price">${rupiah(subtotal() - disc)}</b></div>
+      <p style="font-size:.8rem;color:var(--muted);margin:-8px 0 14px">Ongkos kirim dipilih di langkah berikutnya.</p>
+      <button class="btn btn-primary btn-block" id="co">Lanjut ke pengiriman</button>
     </div></div>`;
-  if (innerWidth < 900) box.firstElementChild.style.gridTemplateColumns = "1fr";
+}
+
+/* ---------- checkout bertahap: 1 pengiriman → 2 pembayaran → 3 konfirmasi ---------- */
+const STEPS = ["Pengiriman", "Pembayaran", "Konfirmasi"];
+function startCheckout() {
+  const u = state.user;
+  state.co = { step: 1, name: u.name || "", phone: u.phone || "", address: "", ship: "reguler", pay: "transfer" };
+  renderCheckout();
+  scrollTo({ top: 0, behavior: "smooth" });
+}
+function coTotals() {
+  const ship = shipOf(state.co.ship)?.cost ?? 0, disc = discount();
+  return { sub: subtotal(), disc, ship, total: subtotal() - disc + ship };
+}
+function coSummary() {
+  const t = coTotals();
+  return `<div class="panel sum-panel"><h3 style="color:var(--b900);margin-bottom:12px">Ringkasan pesanan</h3>
+    <div class="sum-items">${state.cart.map((i) => `<div class="sum-item"><span>${esc(i.product.name)}${i.variant ? ` <small>(${esc(i.variant)})</small>` : ""} × ${i.qty}</span><b>${rupiah(i.qty * linePrice(i))}</b></div>`).join("")}</div>
+    <div class="sum-row"><span>Subtotal</span><b>${rupiah(t.sub)}</b></div>
+    ${t.disc ? `<div class="sum-row" style="color:var(--ok)"><span>Diskon CRAFT20</span><b>- ${rupiah(t.disc)}</b></div>` : ""}
+    <div class="sum-row"><span>Ongkos kirim</span><b>${t.ship ? rupiah(t.ship) : "Gratis"}</b></div>
+    <div class="sum-row sum-total"><span>Total bayar</span><b class="price">${rupiah(t.total)}</b></div></div>`;
+}
+function renderCheckout() {
+  const co = state.co, box = $("#cartBox");
+  const stepper = `<ol class="stepper" aria-label="Langkah checkout">${STEPS.map((n, i) => `<li class="${i + 1 === co.step ? "on" : i + 1 < co.step ? "done" : ""}"${i + 1 === co.step ? ' aria-current="step"' : ""}><span>${i + 1 < co.step ? icon("check") : i + 1}</span>${n}</li>`).join("")}</ol>`;
+  let main = "";
+  if (co.step === 1) {
+    const pick = co.ship === "ambil";
+    main = `<div class="panel"><h3 class="co-h">Alamat &amp; pengiriman</h3>
+      <div class="msg" id="coMsg" role="alert"></div>
+      <div class="field"><label for="coName">Nama penerima</label><input class="input" id="coName" autocomplete="name" value="${esc(co.name)}" ${pick ? "" : "required"}></div>
+      <div class="field"><label for="coPhone">No. telepon / WhatsApp</label><input class="input" id="coPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(co.phone)}"></div>
+      <div class="field" id="addrField" ${pick ? "hidden" : ""}><label for="coAddr">Alamat lengkap</label><textarea class="input" id="coAddr" autocomplete="street-address" placeholder="Jalan, nomor, RT/RW, kelurahan, kecamatan, kota, kode pos">${esc(co.address)}</textarea></div>
+      <div class="field"><label id="shipLbl">Metode pengiriman</label>
+        <div class="opt-list" role="radiogroup" aria-labelledby="shipLbl">${SHIPPING.map((o) => `<label class="role-opt"><input type="radio" name="ship" value="${o.id}" ${co.ship === o.id ? "checked" : ""}><span><span class="opt-line"><b>${o.name}</b><b>${o.cost ? rupiah(o.cost) : "Gratis"}</b></span><small>${o.eta}</small></span></label>`).join("")}</div></div>
+      <div class="co-actions"><button class="btn btn-outline" id="coBack">Kembali ke keranjang</button><button class="btn btn-primary" id="coNext">Lanjut ke pembayaran</button></div></div>`;
+  } else if (co.step === 2) {
+    main = `<div class="panel"><h3 class="co-h">Metode pembayaran</h3>
+      <div class="opt-list" role="radiogroup" aria-label="Metode pembayaran">${PAYMENTS.map((o) => `<label class="role-opt"><input type="radio" name="pay" value="${o.id}" ${co.pay === o.id ? "checked" : ""}><span><span class="opt-line"><b>${o.name}</b></span><small>${o.hint}</small></span></label>`).join("")}</div>
+      <div class="co-actions"><button class="btn btn-outline" id="coBack">Kembali</button><button class="btn btn-primary" id="coNext">Lanjut ke konfirmasi</button></div></div>`;
+  } else {
+    const sh = shipOf(co.ship), py = payOf(co.pay);
+    main = `<div class="panel"><h3 class="co-h">Periksa pesananmu</h3>
+      <div class="review"><div><small>Dikirim ke</small>${co.ship === "ambil" ? `<b>Ambil di tempat</b><p>${esc(co.name || "")} ${co.phone ? "· " + esc(co.phone) : ""}</p>` : `<b>${esc(co.name)} · ${esc(co.phone)}</b><p>${esc(co.address)}</p>`}<button class="link-btn" data-step="1">Ubah</button></div>
+        <div><small>Pengiriman</small><b>${sh.name} · ${sh.cost ? rupiah(sh.cost) : "Gratis"}</b><p>${sh.eta}</p><button class="link-btn" data-step="1">Ubah</button></div>
+        <div><small>Pembayaran</small><b>${py.name}</b><p>${py.hint}</p><button class="link-btn" data-step="2">Ubah</button></div></div>
+      <div class="co-actions"><button class="btn btn-outline" id="coBack">Kembali</button><button class="btn btn-primary" id="coPlace">Buat pesanan</button></div></div>`;
+  }
+  box.innerHTML = `${stepper}<div class="cart-layout"><div>${main}</div>${coSummary()}</div>`;
+
+  const msg = (t) => { const m = $("#coMsg"); if (m) { m.textContent = t; m.className = "msg show err"; m.scrollIntoView({ block: "nearest" }); } else toast(t); };
+  $("#coBack").onclick = () => { if (co.step === 1) { state.co = null; renderCart(); } else { saveStep(); co.step--; renderCheckout(); } };
+  box.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => { co.step = +b.dataset.step; renderCheckout(); }));
+  function saveStep() {
+    if (co.step === 1) { co.name = $("#coName").value.trim(); co.phone = $("#coPhone").value.trim(); co.address = ($("#coAddr")?.value || "").trim(); co.ship = box.querySelector('input[name="ship"]:checked').value; }
+    if (co.step === 2) co.pay = box.querySelector('input[name="pay"]:checked').value;
+  }
+  if (co.step === 1) {
+    box.querySelectorAll('input[name="ship"]').forEach((r) => (r.onchange = () => { $("#addrField").hidden = r.value === "ambil" && r.checked; co.ship = r.value; box.querySelector(".sum-panel").outerHTML = coSummary(); }));
+    $("#coNext").onclick = () => {
+      saveStep();
+      if (co.ship !== "ambil") {
+        if (co.name.length < 2) return msg("Isi nama penerima.");
+        if (co.phone.replace(/\D/g, "").length < 8) return msg("Isi nomor telepon yang valid.");
+        if (co.address.length < 10) return msg("Isi alamat lengkap (jalan, nomor, kota, kode pos).");
+      }
+      co.step = 2; renderCheckout(); scrollTo({ top: 0, behavior: "smooth" });
+    };
+  } else if (co.step === 2) {
+    $("#coNext").onclick = () => { saveStep(); co.step = 3; renderCheckout(); scrollTo({ top: 0, behavior: "smooth" }); };
+  } else {
+    $("#coPlace").onclick = async () => {
+      const b = $("#coPlace"); b.disabled = true; b.textContent = "Membuat pesanan…";
+      try {
+        const id = await checkout({ note: state.note || null, voucher: state.voucher || null, ship: co.ship, pay: co.pay, name: co.name, phone: co.phone, address: co.address });
+        state.voucher = ""; state.note = null; state.co = null;
+        await refreshCart();
+        const orders = await myOrders();
+        renderOrderDone(orders.find((o) => o.id === id) || orders[0]);
+      } catch (err) { toast(err.message || "Checkout gagal"); b.disabled = false; b.textContent = "Buat pesanan"; }
+    };
+  }
+}
+
+/* cara bayar sesuai metode (rekening & QRIS diisi admin di /admincraft → Pengaturan) */
+async function payInstructions(o) {
+  const st = await getPaySettings().catch(() => ({}));
+  const amount = `<div class="pay-amt"><small>Total yang dibayar</small><b class="price">${rupiah(o.total)}</b></div>`;
+  if (o.payment_method === "cod") return `${amount}<p>Siapkan uang tunai sesuai total saat pesanan tiba atau saat kamu mengambilnya.</p>`;
+  if (o.payment_method === "qris") {
+    return `${amount}${st.pay_qris_url ? `<img class="qris" src="${esc(st.pay_qris_url)}" alt="Kode QRIS Craftorium"><p>Scan dengan e-wallet atau m-banking, bayar sesuai total, lalu tekan <b>Saya sudah bayar</b>.</p>`
+      : `<p>Kode QRIS belum dipasang admin. Hubungi admin lewat chat untuk mendapat kodenya.</p>`}`;
+  }
+  const ok = st.pay_bank_account;
+  return `${amount}${ok ? `<div class="bank"><small>Transfer ke</small><b>${esc(st.pay_bank_name || "Bank")}</b><b class="acct">${esc(st.pay_bank_account)}</b><span>a.n. ${esc(st.pay_bank_holder || "Craftorium")}</span></div><p>Setelah transfer, tekan <b>Saya sudah bayar</b>.</p>`
+    : `<p>Nomor rekening belum dipasang admin. Hubungi admin lewat chat untuk mendapat nomor rekeningnya.</p>`}`;
+}
+async function renderOrderDone(o) {
+  const box = $("#cartBox");
+  box.innerHTML = `<div class="panel done"><div class="done-ic">${icon("check")}</div>
+    <h3>Pesanan dibuat</h3><p style="color:var(--muted)">Nomor pesanan #${esc(String(o.id).slice(0, 8))}</p>
+    <div id="payBox" style="text-align:left;margin:18px 0"><div class="empty" style="border:0;padding:16px">Memuat cara pembayaran…</div></div>
+    <div class="co-actions" style="justify-content:center;flex-wrap:wrap" id="doneActs"></div></div>`;
+  $("#payBox").innerHTML = await payInstructions(o);
+  const needConfirm = ["transfer", "qris"].includes(o.payment_method) && o.payment_status === "belum_bayar";
+  $("#doneActs").innerHTML = `${needConfirm ? `<button class="btn btn-primary" id="paidBtn">Saya sudah bayar</button>` : ""}
+    <button class="btn btn-outline" data-go="profil">Lihat pesanan</button><button class="btn btn-ghost" data-go="jelajah">Lanjut belanja</button>`;
+  if (needConfirm) $("#paidBtn").onclick = async () => {
+    try { await confirmPayment(o.id); toast("Terima kasih! Admin akan memverifikasi pembayaranmu."); go("profil"); } catch (e) { toast(e.message || "Gagal"); }
+  };
 }
 
 async function renderProfile() {
@@ -205,11 +320,18 @@ async function renderProfile() {
   box.innerHTML = `<div class="empty">Memuat…</div>`;
   try {
     const orders = await myOrders();
-    box.innerHTML = orders.length ? orders.map((o) => `
-      <div class="order" data-reveal="up">
-        <div><b>Pesanan #${esc(String(o.id).slice(0, 8))}</b><div style="font-size:.82rem;color:var(--muted)">${fmtDate(o.created_at)} · ${(o.items || []).length} item</div></div>
-        <div style="display:flex;gap:12px;align-items:center"><b class="price">${rupiah(o.total)}</b><span class="status ${esc(o.status)}">${esc(o.status)}</span></div>
-      </div>`).join("") : `<div class="empty">Belum ada pesanan.</div>`;
+    state.orders = orders;
+    box.innerHTML = orders.length ? orders.map((o) => {
+      const needPay = ["transfer", "qris"].includes(o.payment_method) && o.payment_status === "belum_bayar";
+      return `<div class="order order-card" data-reveal="up">
+        <div class="order-top"><div><b>Pesanan #${esc(String(o.id).slice(0, 8))}</b><div style="font-size:.82rem;color:var(--muted)">${fmtDate(o.created_at)}</div></div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b class="price">${rupiah(o.total)}</b><span class="status ${esc(o.status)}">${esc(o.status)}</span></div></div>
+        <ul class="order-items">${(o.items || []).map((i) => `<li><span>${esc(i.product_name)}${i.variant ? ` (${esc(i.variant)})` : ""} × ${i.qty}</span><span>${rupiah(i.qty * i.price)}</span></li>`).join("")}</ul>
+        ${o.payment_method ? `<div class="order-meta"><span>${esc(shipOf(o.shipping_method)?.name || "-")}${o.shipping_cost ? " · " + rupiah(o.shipping_cost) : ""}</span><span>${esc(payOf(o.payment_method)?.name || "-")}</span>
+          <span class="status ${o.payment_status === "lunas" ? "selesai" : o.payment_status === "menunggu_verifikasi" ? "diproses" : "baru"}">${esc(PAY_STATUS[o.payment_status] || o.payment_status)}</span></div>
+        ${o.ship_address ? `<div class="order-addr">${esc(o.ship_name || "")} · ${esc(o.ship_phone || "")}<br>${esc(o.ship_address)}</div>` : ""}
+        ${needPay ? `<div class="co-actions" style="justify-content:flex-start;margin-top:10px"><button class="btn btn-primary btn-sm" data-paid="${esc(o.id)}">Saya sudah bayar</button><button class="btn btn-outline btn-sm" data-how="${esc(o.id)}">Cara bayar</button></div>` : ""}` : ""}
+      </div>`; }).join("") : `<div class="empty">Belum ada pesanan.</div>`;
     initReveal(box);
   } catch (e) { box.innerHTML = `<div class="empty">Gagal memuat pesanan.</div>`; }
 }
@@ -225,10 +347,10 @@ function openProduct(id) {
       <div>
         <h2>${esc(p.name)}</h2>
         <div class="by">Dibuat oleh ${esc(p.artisan?.name || "Pengrajin Craftorium")}</div>
-        <span class="price">${rupiah(p.price)}</span>
+        <span class="price" id="pPrice">${rupiah(unitPrice(p, variant))}</span><small id="pTotal" style="display:block;color:var(--muted);margin-top:2px;min-height:1em"></small>
         <p style="color:var(--muted);font-size:.92rem">${esc(p.description || "")}</p>
         ${p.variants?.length ? `<div style="margin-top:16px;font-weight:700;font-size:.85rem;color:var(--b700)">Pilih Varian / Ukuran:</div>
-          <div class="chips">${p.variants.map((v, i) => `<button class="chip ${i === 0 ? "on" : ""}" data-v="${esc(v)}">${esc(v)}</button>`).join("")}</div>` : ""}
+          <div class="chips">${p.variants.map((v, i) => `<button class="chip ${i === 0 ? "on" : ""}" data-v="${esc(v)}">${esc(v)}${p.variant_prices?.[v] != null ? `<small class="chip-p">${rupiah(p.variant_prices[v])}</small>` : ""}</button>`).join("")}</div>` : ""}
         <div class="field"><label for="pnote">Catatan Custom / Inisial</label><input class="input" id="pnote" placeholder="Contoh: Tulisan 'Rizky' di dada kiri"></div>
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
           <div class="qty"><button id="qm" aria-label="Kurangi">−</button><b id="qv">1</b><button id="qp" aria-label="Tambah">+</button></div>
@@ -238,9 +360,10 @@ function openProduct(id) {
       </div></div>`;
   $("#pm").classList.add("on");
   $("#pmClose").onclick = closeModals;
-  body.querySelectorAll(".chip").forEach((c) => c.onclick = () => { body.querySelectorAll(".chip").forEach((x) => x.classList.remove("on")); c.classList.add("on"); variant = c.dataset.v; });
-  $("#qm").onclick = () => { qty = Math.max(1, qty - 1); $("#qv").textContent = qty; };
-  $("#qp").onclick = () => { qty = Math.min(50, qty + 1); $("#qv").textContent = qty; };
+  body.querySelectorAll(".chip").forEach((c) => c.onclick = () => { body.querySelectorAll(".chip").forEach((x) => x.classList.remove("on")); c.classList.add("on"); variant = c.dataset.v; upd(); });
+  const upd = () => { const u = unitPrice(p, variant); $("#pPrice").textContent = rupiah(u); $("#pTotal").textContent = qty > 1 ? `${qty} × ${rupiah(u)} = ${rupiah(qty * u)}` : ""; };
+  $("#qm").onclick = () => { qty = Math.max(1, qty - 1); $("#qv").textContent = qty; upd(); };
+  $("#qp").onclick = () => { qty = Math.min(50, qty + 1); $("#qv").textContent = qty; upd(); };
   $("#addBtn").onclick = async () => {
     const b = $("#addBtn"); b.disabled = true;
     try {
@@ -274,13 +397,14 @@ function bind() {
       if (v && v !== "CRAFT20") { toast("Kode voucher tidak dikenali"); return; }
       state.voucher = v; renderCart(); if (v) toast("Voucher dipakai"); return;
     }
-    if (t.closest("#co")) {
-      const b = t.closest("#co"); b.disabled = true;
-      try {
-        await checkout($("#cnote").value.trim() || null, state.voucher || null);
-        state.voucher = ""; await refreshCart(); toast("Pesanan berhasil dibuat"); go("profil");
-      } catch (err) { toast(err.message || "Checkout gagal"); b.disabled = false; }
-      return;
+    if (t.closest("#co")) { state.note = ($("#cnote")?.value || "").trim() || null; startCheckout(); return; }
+    const paid = t.closest("[data-paid]");
+    if (paid) { try { await confirmPayment(paid.dataset.paid); toast("Terima kasih! Admin akan memverifikasi pembayaranmu."); renderProfile(); } catch (err) { toast(err.message || "Gagal"); } return; }
+    const how = t.closest("[data-how]");
+    if (how) {
+      const o = (state.orders || []).find((x) => String(x.id) === how.dataset.how); if (!o) return;
+      $("#pmBody").innerHTML = `<div style="padding:28px"><button class="icon-btn close" id="pmClose" aria-label="Tutup">${icon("x")}</button><h3 style="color:var(--b900);margin-bottom:12px">Cara pembayaran</h3><div id="howBox">Memuat…</div></div>`;
+      $("#pm").classList.add("on"); $("#pmClose").onclick = closeModals; $("#howBox").innerHTML = await payInstructions(o); return;
     }
     if (t.classList.contains("modal-back")) closeModals();
   });

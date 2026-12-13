@@ -77,8 +77,12 @@ Deno.serve(async (req) => {
       case "saveProduct": {
         const p = body.product || {};
         const name = String(p.name || "").trim();
-        const price = Math.round(Number(p.price));
         if (!name) return fail("Nama produk wajib diisi");
+        const rows = (Array.isArray(p.variant_rows) ? p.variant_rows : [])
+          .map((r: any) => ({ name: String(r?.name ?? "").trim(), price: Math.round(Number(r?.price)) })).filter((r: any) => r.name);
+        if (new Set(rows.map((r: any) => r.name.toLowerCase())).size !== rows.length) return fail("Nama varian tidak boleh sama");
+        if (rows.some((r: any) => !Number.isFinite(r.price) || r.price < 0)) return fail("Harga varian tidak valid");
+        const price = rows.length ? Math.min(...rows.map((r: any) => r.price)) : Math.round(Number(p.price));
         if (!Number.isFinite(price) || price < 0) return fail("Harga tidak valid");
         const rating = Math.min(5, Math.max(0, Number(p.rating) || 4.8));
         const row = {
@@ -86,7 +90,8 @@ Deno.serve(async (req) => {
           description: p.description ? String(p.description) : null,
           category: p.category || null, artisan_id: p.artisan_id || null,
           image_url: p.image_url ? String(p.image_url) : null,
-          variants: String(p.variants || "").split(",").map((s) => s.trim()).filter(Boolean),
+          variants: rows.map((r: any) => r.name),
+          variant_prices: Object.fromEntries(rows.map((r: any) => [r.name, r.price])),
           featured: !!p.featured, active: p.active !== false,
         };
         const q = p.id ? db.from("products").update(row).eq("id", p.id) : db.from("products").insert(row);
@@ -110,6 +115,18 @@ Deno.serve(async (req) => {
       case "setOrderStatus": {
         if (!STATUSES.includes(body.status)) return fail("Status tidak valid");
         const { error } = await db.from("orders").update({ status: body.status }).eq("id", String(body.id));
+        if (error) throw error;
+        return json({ ok: true });
+      }
+      case "saveSettings": {
+        const allowed = ["pay_bank_name", "pay_bank_account", "pay_bank_holder", "pay_qris_url"];
+        const rows = allowed.filter((k) => k in (body.settings || {})).map((k) => ({ key: k, value: String(body.settings[k] ?? "").slice(0, 500), updated_at: new Date().toISOString() }));
+        if (rows.length) { const { error } = await db.from("site_settings").upsert(rows); if (error) throw error; }
+        return json({ ok: true });
+      }
+      case "setPaymentStatus": {
+        if (!["belum_bayar", "menunggu_verifikasi", "lunas"].includes(body.status)) return fail("Status pembayaran tidak valid");
+        const { error } = await db.from("orders").update({ payment_status: body.status }).eq("id", String(body.id));
         if (error) throw error;
         return json({ ok: true });
       }

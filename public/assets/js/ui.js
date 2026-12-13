@@ -1,4 +1,5 @@
 import { icon } from "./icons.js";
+import { priceRange } from "./checkout-options.js";
 
 export const rupiah = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -21,7 +22,7 @@ export function productCard(p, catName = "", { heart = false, liked = false } = 
     ${productImage(p, catName, { extra })}
     <h4>${esc(p.name)}</h4>
     <div class="by">${esc(p.artisan?.name || "Pengrajin Craftorium")}</div>
-    <div class="pfoot"><span class="price">${rupiah(p.price)}</span><span class="rating">${icon("star")}${Number(p.rating).toFixed(1)}</span></div>
+    <div class="pfoot"><span class="price">${(() => { const r = priceRange(p); return (r.min !== r.max ? `<small class="from">Mulai</small> ` : "") + rupiah(r.min); })()}</span><span class="rating">${icon("star")}${Number(p.rating).toFixed(1)}</span></div>
   </article>`;
 }
 

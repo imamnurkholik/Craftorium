@@ -1,6 +1,7 @@
 // Lapisan data: Supabase bila dikonfigurasi, localStorage (mode demo) bila belum.
 import { CONFIG } from "./config.js";
 import { DEMO_CATEGORIES, DEMO_ARTISANS, DEMO_PRODUCTS } from "./demo.js";
+import { unitPrice, normalizeVariants, shipOf } from "./checkout-options.js";
 
 export const configured = Boolean(
   CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && /^https?:\/\//.test(CONFIG.SUPABASE_URL)
@@ -168,7 +169,7 @@ export async function listProducts({ category = "all", q = "", sort = "new", inc
 export async function getCart(user) {
   if (!configured) return LS.get("cr_cart", []);
   const c = await sb();
-  const { data, error } = await c.from("cart_items").select("*, product:products(id,name,price,image_url,category)").order("created_at");
+  const { data, error } = await c.from("cart_items").select("*, product:products(id,name,price,image_url,category,variants,variant_prices)").order("created_at");
   if (error) throw error;
   return data;
 }
@@ -176,7 +177,7 @@ export async function getCart(user) {
 export async function addToCart(user, { product, variant, note, qty }) {
   if (!configured) {
     const cart = LS.get("cr_cart", []);
-    cart.push({ id: uid(), product_id: product.id, variant, note, qty, product: { id: product.id, name: product.name, price: product.price, image_url: product.image_url, category: product.category } });
+    cart.push({ id: uid(), product_id: product.id, variant, note, qty, product: { id: product.id, name: product.name, price: product.price, image_url: product.image_url, category: product.category, variants: product.variants, variant_prices: product.variant_prices } });
     LS.set("cr_cart", cart);
     return;
   }
@@ -192,29 +193,53 @@ export async function removeFromCart(id) {
   if (error) throw error;
 }
 
-export async function checkout(note, voucher) {
+export async function checkout(o = {}) {
+  const { note = null, voucher = null, ship = "reguler", pay = "transfer", name = "", phone = "", address = "" } = o;
   if (!configured) {
     const cart = LS.get("cr_cart", []);
     if (!cart.length) throw new Error("Keranjang kosong");
+    if (ship !== "ambil" && (name.trim().length < 2 || phone.trim().length < 8 || address.trim().length < 10)) throw new Error("Lengkapi nama, nomor telepon, dan alamat lengkap");
     const orders = LS.get("cr_orders", []);
-    const sub = cart.reduce((s, i) => s + i.qty * i.product.price, 0);
-    orders.unshift({
-      id: uid(), created_at: new Date().toISOString(), status: "baru", note, voucher,
-      total: voucher === "CRAFT20" ? Math.round(sub * 0.8) : sub,
-      user_email: LS.get("cr_demo_user", {}).email,
-      items: cart.map((i) => ({
-        id: uid(), product_id: i.product_id, product_name: i.product.name, variant: i.variant, note: i.note, qty: i.qty, price: i.product.price, status: "baru",
-        artisan_id: (demoProducts().find((p) => p.id === i.product_id)?.artisan || {}).id || null,
-      })),
-      user_id: LS.get("cr_demo_user", {}).id, user_name: LS.get("cr_demo_user", {}).name,
-    });
-    LS.set("cr_orders", orders); LS.set("cr_cart", []);
-    return;
+    const items = cart.map((i) => ({
+      id: uid(), product_id: i.product_id, product_name: i.product.name, variant: i.variant, note: i.note, qty: i.qty, price: unitPrice(i.product, i.variant), status: "baru",
+      artisan_id: (demoProducts().find((p) => p.id === i.product_id)?.artisan || {}).id || null,
+    }));
+    const sub = items.reduce((s, i) => s + i.qty * i.price, 0), cost = shipOf(ship)?.cost ?? 0;
+    const u = LS.get("cr_demo_user", {});
+    const order = {
+      id: uid(), created_at: new Date().toISOString(), status: "baru", note, voucher: voucher === "CRAFT20" ? voucher : null,
+      subtotal: sub, shipping_cost: cost, total: (voucher === "CRAFT20" ? Math.round(sub * 0.8) : sub) + cost,
+      shipping_method: ship, payment_method: pay, payment_status: "belum_bayar",
+      ship_name: name.trim() || null, ship_phone: phone.trim() || null, ship_address: address.trim() || null,
+      user_email: u.email, user_id: u.id, user_name: u.name, items,
+    };
+    LS.set("cr_orders", [order, ...orders]); LS.set("cr_cart", []);
+    return order.id;
   }
   const c = await sb();
-  const { error } = await c.rpc("checkout", { p_note: note || null, p_voucher: voucher || null });
-  if (error) throw error;
+  const { data, error } = await c.rpc("checkout", {
+    p_note: note || null, p_voucher: voucher || null, p_ship_method: ship, p_pay_method: pay,
+    p_name: name || null, p_phone: phone || null, p_address: address || null,
+  });
+  if (error) throw new Error(error.message);
+  return data;
 }
+
+export async function confirmPayment(orderId) {
+  if (!configured) { LS.set("cr_orders", LS.get("cr_orders", []).map((o) => (o.id === orderId && o.payment_status === "belum_bayar" ? { ...o, payment_status: "menunggu_verifikasi" } : o))); return; }
+  const c = await sb();
+  const { error } = await c.rpc("confirm_payment", { p_order: orderId });
+  if (error) throw new Error(error.message);
+}
+
+/** Info pembayaran (rekening & QRIS) yang diisi admin di /admincraft → Pengaturan. */
+export async function getPaySettings() {
+  if (!configured) return LS.get("cr_pay", {});
+  const c = await sb();
+  const { data } = await c.from("site_settings").select("key,value");
+  return Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+}
+export const demoSavePaySettings = (v) => LS.set("cr_pay", v);
 
 export async function myOrders() {
   if (!configured) return LS.get("cr_orders", []);
@@ -260,10 +285,11 @@ export async function setUserRole(id, role) {
 }
 
 export async function saveProduct(p) {
+  const v = normalizeVariants(p.variant_rows, p.price);
   const row = {
-    name: p.name, description: p.description || null, price: Number(p.price) || 0, category: p.category || null,
+    name: p.name, description: p.description || null, price: v.price, category: p.category || null,
     artisan_id: p.artisan_id || null, image_url: p.image_url || null,
-    variants: (p.variants || "").split(",").map((s) => s.trim()).filter(Boolean),
+    variants: v.variants, variant_prices: v.variant_prices,
     rating: Number(p.rating) || 4.8, featured: !!p.featured, active: p.active !== false,
   };
   if (!configured) {
@@ -395,13 +421,13 @@ export async function myProducts(shop) {
 }
 
 export async function saveMyProduct(shop, p) {
+  const v = normalizeVariants(p.variant_rows, p.price);
   const row = {
-    name: String(p.name || "").trim(), description: p.description?.trim() || null, price: Math.round(Number(p.price)),
+    name: String(p.name || "").trim(), description: p.description?.trim() || null, price: v.price,
     category: p.category || null, image_url: p.image_url || null,
-    variants: (p.variants || "").split(",").map((s) => s.trim()).filter(Boolean), active: p.active !== false,
+    variants: v.variants, variant_prices: v.variant_prices, active: p.active !== false,
   };
   if (!row.name) throw new Error("Nama produk wajib diisi");
-  if (!Number.isFinite(row.price) || row.price < 0) throw new Error("Harga tidak valid");
   if (!configured) {
     const list = demoProducts();
     const full = { ...row, artisan: { id: shop.id, name: shop.name }, rating: 4.8, featured: false };
@@ -437,6 +463,7 @@ export async function makerOrders(shop) {
     return LS.get("cr_orders", []).flatMap((o) => (o.items || []).filter((i) => i.artisan_id === shop.id).map((i) => ({
       item_id: i.id, order_id: o.id, created_at: o.created_at, buyer_name: o.user_name || o.user_email || "Pembeli",
       product_name: i.product_name, variant: i.variant, note: i.note, qty: i.qty, price: i.price, status: i.status || "baru", order_note: o.note,
+      ship_name: o.ship_name, ship_phone: o.ship_phone, ship_address: o.ship_address, shipping_method: o.shipping_method, payment_method: o.payment_method, payment_status: o.payment_status,
     })));
   }
   const c = await sb();
@@ -602,4 +629,8 @@ export function demoAdminChatSend(id, text) {
 export function demoAdminChatRead(id) {
   LS.set("cr_convs", demoConvs().map((c) => (c.id === id ? { ...c, admin_read_at: new Date().toISOString() } : c)));
   demoNotify();
+}
+
+export async function demoSetPaymentStatus(id, payment_status) {
+  LS.set("cr_orders", LS.get("cr_orders", []).map((o) => (o.id === id ? { ...o, payment_status } : o)));
 }

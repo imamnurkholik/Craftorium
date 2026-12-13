@@ -57,6 +57,9 @@ export const adminProducts = () => (configured ? call("products") : base.listPro
 export const adminOrders = () => (configured ? call("orders") : base.adminOrders());
 export const saveProduct = (product) => (configured ? call("saveProduct", { product }) : base.saveProduct(product));
 export const deleteProduct = (id) => (configured ? call("deleteProduct", { id }) : base.deleteProduct(id));
+export const getPaySettings = () => base.getPaySettings();
+export const savePaySettings = async (settings) => (configured ? call("saveSettings", { settings }) : base.demoSavePaySettings(settings));
+export const setPaymentStatus = (id, status) => (configured ? call("setPaymentStatus", { id, status }) : base.demoSetPaymentStatus(id, status));
 export const setOrderStatus = (id, status) => (configured ? call("setOrderStatus", { id, status }) : base.setOrderStatus(id, status));
 
 export async function uploadProductImage(file) {

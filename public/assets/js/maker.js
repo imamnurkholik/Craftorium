@@ -5,6 +5,8 @@ import {
   uploadShopImage, makerOrders, makerSetItemStatus, chatAdapter, startChat,
 } from "./api.js";
 import { mountChat, countUnread } from "./chat.js";
+import { variantEditor } from "./variants-editor.js";
+import { variantRows, priceRange, shipOf, payOf, PAY_STATUS } from "./checkout-options.js";
 import { subscribeChat } from "./api.js";
 
 const $ = (s) => document.querySelector(s);
@@ -125,7 +127,7 @@ async function viewProducts(box) {
   box.innerHTML = `<div style="display:flex;justify-content:flex-end;margin-bottom:14px"><button class="btn btn-primary" id="addP">${icon("plus")} Tambah produk</button></div>
     <div class="table-wrap"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Harga</th><th>Status</th><th></th></tr></thead><tbody>
     ${rows.map((p) => `<tr><td><div style="display:flex;align-items:center;gap:12px">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover">` : `<div class="avatar" style="width:44px;height:44px;border-radius:10px">${icon("package")}</div>`}<b>${esc(p.name)}</b></div></td>
-      <td>${esc(cats.find((c) => c.slug === p.category)?.name || "-")}</td><td>${rupiah(p.price)}</td>
+      <td>${esc(cats.find((c) => c.slug === p.category)?.name || "-")}</td><td>${(() => { const r = priceRange(p); return r.min === r.max ? rupiah(r.min) : rupiah(r.min) + " – " + rupiah(r.max); })()}${p.variants?.length ? `<br><small style="color:var(--muted)">${p.variants.length} varian</small>` : ""}</td>
       <td><span class="status ${p.active === false ? "batal" : "selesai"}">${p.active === false ? "nonaktif" : "aktif"}</span></td>
       <td><div class="row-actions"><button class="btn btn-outline btn-sm" data-edit="${esc(p.id)}" aria-label="Ubah">${icon("edit")}</button><button class="btn btn-danger btn-sm" data-del="${esc(p.id)}" aria-label="Hapus">${icon("trash")}</button></div></td></tr>`).join("")
       || `<tr><td colspan="5"><div class="empty" style="border:0">Belum ada produk. Tambahkan produk pertamamu.</div></td></tr>`}
@@ -142,9 +144,9 @@ function productForm(p = {}) {
   $("#pmBody").innerHTML = `<h3 style="color:var(--b900);margin-bottom:16px">${p.id ? "Ubah" : "Tambah"} produk</h3>
     <form id="pf" class="form-grid" novalidate>
       <div class="field full"><label>Nama produk</label><input class="input" name="name" required maxlength="100" value="${esc(p.name || "")}"></div>
-      <div class="field"><label>Harga (Rp)</label><input class="input" name="price" type="number" min="0" required value="${p.price ?? ""}"></div>
       <div class="field"><label>Kategori</label><select class="input" name="category">${cats.map((c) => `<option value="${esc(c.slug)}" ${p.category === c.slug ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
-      <div class="field full"><label>Varian / ukuran (pisahkan koma)</label><input class="input" name="variants" placeholder="S, M, L, XL" value="${esc((p.variants || []).join(", "))}"></div>
+      <div class="field"><label>Harga (Rp)</label><input class="input" name="price" type="number" min="0" value="${p.variants?.length ? "" : (p.price ?? "")}" placeholder="Jika tanpa varian"></div>
+      <div class="field full" id="pvar"></div>
       <div class="field full" id="pimg"></div>
       <div class="field full"><label>Deskripsi</label><textarea class="input" name="description" maxlength="1000">${esc(p.description || "")}</textarea></div>
       <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="active" ${p.active === false ? "" : "checked"}> Aktif (tampil di toko)</label>
@@ -152,6 +154,7 @@ function productForm(p = {}) {
     </form>`;
   $("#pm").classList.add("on");
   $("#pcancel").onclick = () => $("#pm").classList.remove("on");
+  const ved = variantEditor($("#pvar"), variantRows(p));
   const pick = imagePicker($("#pimg"), { name: "pimg", label: "Gambar produk", current: p.image_url });
   $("#pf").onsubmit = async (e) => {
     e.preventDefault();
@@ -159,7 +162,7 @@ function productForm(p = {}) {
     try {
       const f = e.target;
       await saveMyProduct(shop, {
-        id: p.id, name: f.elements.name.value, price: f.price.value, category: f.category.value, variants: f.variants.value,
+        id: p.id, name: f.elements.name.value, price: f.price.value, category: f.category.value, variant_rows: ved.rows(),
         description: f.description.value, active: f.active.checked, image_url: await pick.resolve(1200),
       });
       $("#pm").classList.remove("on"); toast("Produk disimpan"); route();
@@ -170,10 +173,11 @@ function productForm(p = {}) {
 /* ---------- pesanan ---------- */
 async function viewOrders(box) {
   const rows = await makerOrders(shop);
-  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Pembeli</th><th>Produk</th><th>Jumlah</th><th>Subtotal</th><th>Status</th></tr></thead><tbody>
-    ${rows.map((o) => `<tr><td>${fmtDate(o.created_at)}</td><td>${esc(o.buyer_name || "-")}</td>
+  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Pembeli &amp; alamat</th><th>Produk</th><th>Jumlah</th><th>Subtotal</th><th>Pembayaran</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((o) => `<tr><td>${fmtDate(o.created_at)}</td><td style="max-width:240px;font-size:.84rem"><b>${esc(o.ship_name || o.buyer_name || "-")}</b>${o.ship_phone ? ` · ${esc(o.ship_phone)}` : ""}${o.ship_address ? `<br><span style="color:var(--muted)">${esc(o.ship_address)}</span>` : ""}<br><small style="color:var(--b600);font-weight:700">${esc(shipOf(o.shipping_method)?.name || "")}</small></td>
       <td><b>${esc(o.product_name)}</b>${o.variant ? `<br><small style="color:var(--muted)">${esc(o.variant)}</small>` : ""}${o.note ? `<br><small style="color:var(--muted)">Catatan: ${esc(o.note)}</small>` : ""}</td>
       <td>${o.qty}</td><td>${rupiah(o.qty * o.price)}</td>
+      <td style="font-size:.82rem"><b>${esc(payOf(o.payment_method)?.name || "-")}</b><br><span class="status ${o.payment_status === "lunas" ? "selesai" : o.payment_status === "menunggu_verifikasi" ? "diproses" : "baru"}">${esc(PAY_STATUS[o.payment_status] || "-")}</span></td>
       <td><select class="input" data-item="${esc(o.item_id)}" style="padding:8px 10px;min-width:120px" aria-label="Status pesanan">${STATUSES.map((s) => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Belum ada pesanan untuk tokomu.</div>`;
   box.querySelectorAll("[data-item]").forEach((s) => (s.onchange = async () => {
