@@ -534,3 +534,18 @@ tr:hover td{background:#FFFCF6}
 .shop-head{align-items:flex-start}
 .shop-id{padding-top:46px;padding-bottom:0}
 .shop-head>.btn{margin-top:46px}
+
+/* ---------- pendaftaran maker ---------- */
+.maker-info{margin:4px 0 6px}
+.maker-note{font-size:.84rem;color:var(--muted);margin:0 0 14px}
+.maker-state{padding:20px;border-radius:16px;background:var(--sand);margin-bottom:18px}
+.maker-state.ok{background:#E5F4EC;color:#1F4D38}
+.maker-state h2{font-size:1.2rem;margin:0 0 8px;color:var(--b900)}
+.maker-state.ok h2{color:#17563A}
+.maker-state p{margin:0 0 8px;font-size:.92rem}
+.maker-quote{margin:12px 0;padding:12px 14px;border-left:4px solid var(--b600);background:#fff;border-radius:8px;font-size:.9rem}
+.maker-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 0;font-size:.85rem}
+.maker-sum dt{color:var(--muted);font-size:.76rem}
+.maker-sum dd{margin:0;font-weight:700;word-break:break-word}
+@media(max-width:520px){.maker-sum{grid-template-columns:1fr}}
+.maker-wrap{max-width:640px;margin:0 auto}

@@ -7,19 +7,19 @@ import { variantEditor } from "./variants-editor.js";
 import { variantRows, priceRange, shipOf, payOf, PAY_STATUS } from "./checkout-options.js";
 import {
   configured, logoutAdmin, adminStats, adminUsers, adminProducts, saveProduct, uploadProductImage,
-  deleteProduct, adminOrders, setOrderStatus, changePin, chatAdapterAdmin, getPaySettings, savePaySettings, setPaymentStatus,
+  deleteProduct, adminOrders, adminUpdateUser, adminDeleteUser, adminApplications, adminReviewApplication, setOrderStatus, changePin, chatAdapterAdmin, getPaySettings, savePaySettings, setPaymentStatus,
 } from "./admin-api.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
-const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", produk: "Produk", pesanan: "Pesanan", pesan: "Pesan", pengaturan: "Pengaturan" };
-const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"], pesan: ["chat", "Pesan"], pengaturan: ["shield", "Pengaturan"] };
+const TITLES = { ringkasan: "Ringkasan", pengguna: "Pengguna", maker: "Pendaftaran Maker", produk: "Produk", pesanan: "Pesanan", pesan: "Pesan", pengaturan: "Pengaturan" };
+const NAV = { ringkasan: ["dashboard", "Ringkasan"], pengguna: ["users", "Pengguna"], maker: ["store", "Maker"], produk: ["package", "Produk"], pesanan: ["truck", "Pesanan"], pesan: ["chat", "Pesan"], pengaturan: ["shield", "Pengaturan"] };
 const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
 let cats = [], artisans = [], chatApi = null;
 
 export async function startAdmin() {
   $("#logo").innerHTML = LOGO;
-  $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t + (a.dataset.r === "pesan" ? `<b class="nav-dot" id="dot-pesan" hidden></b>` : ""); });
+  $$(".side a[data-r]").forEach((a) => { const [ic, t] = NAV[a.dataset.r]; a.innerHTML = icon(ic) + t + (a.dataset.r === "pesan" ? `<b class="nav-dot" id="dot-pesan" hidden></b>` : a.dataset.r === "maker" ? `<b class="nav-dot" id="dot-maker" hidden></b>` : ""); });
   $("#toApp").innerHTML = icon("home") + "Lihat Aplikasi";
   $("#logout").innerHTML = icon("logout") + "Keluar";
   $("#logout").onclick = () => { logoutAdmin(); location.reload(); };
@@ -30,6 +30,7 @@ export async function startAdmin() {
   const ad = chatAdapterAdmin();
   const upd = async () => { const n = await countUnread(ad); const d = $("#dot-pesan"); if (d) { d.textContent = n; d.hidden = n === 0; } };
   upd(); ad.subscribe(upd);
+  countPending();
   route();
 }
 
@@ -41,7 +42,7 @@ async function route() {
   const box = $("#content");
   chatApi?.destroy(); chatApi = null;
   box.innerHTML = `<div class="empty">Memuat…</div>`;
-  try { await ({ ringkasan, pengguna, produk, pesanan, pesan, pengaturan })[name](box); }
+  try { await ({ ringkasan, pengguna, maker, produk, pesanan, pesan, pengaturan })[name](box); }
   catch (e) { console.error(e); box.innerHTML = `<div class="empty">Gagal memuat: ${esc(e.message || e)}</div>`; }
 }
 
@@ -61,12 +62,105 @@ async function pesan(box) {
 }
 
 /* ---------- pengguna ---------- */
+const ROLE_LABEL = { customer: "Pembeli", maker: "Maker", admin: "Admin" };
+const MS_LABEL = { none: "belum mengisi", pending: "menunggu persetujuan", approved: "disetujui", rejected: "ditolak" };
+
 async function pengguna(box) {
   const rows = await adminUsers();
-  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Peran</th><th>Email</th><th>Telepon</th><th>Bergabung</th></tr></thead><tbody>
+  box.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Pengguna</th><th>Peran</th><th>Email</th><th>Telepon</th><th>Bergabung</th><th></th></tr></thead><tbody>
     ${rows.map((u) => `<tr><td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:36px;height:36px;font-size:.75rem">${esc(initials(u.full_name || u.email))}</div><b>${esc(u.full_name || "-")}</b></div></td>
-      <td><span class="status">${esc(u.role || "customer")}</span></td><td>${esc(u.email || "-")}</td><td>${esc(u.phone || "-")}</td><td>${fmtDate(u.created_at)}</td></tr>`).join("")}
+      <td><span class="status">${esc(ROLE_LABEL[u.role] || u.role || "Pembeli")}</span>${u.role === "maker" && u.maker_status && u.maker_status !== "approved" ? `<br><small style="color:var(--muted)">${esc(MS_LABEL[u.maker_status] || "")}</small>` : ""}</td>
+      <td>${esc(u.email || "-")}</td><td>${esc(u.phone || "-")}</td><td>${fmtDate(u.created_at)}</td>
+      <td>${u.role === "admin" ? "" : `<div class="row-actions"><button class="btn btn-outline btn-sm" data-uedit="${esc(u.id)}" aria-label="Ubah pengguna">${icon("edit")}</button><button class="btn btn-danger btn-sm" data-udel="${esc(u.id)}" aria-label="Hapus pengguna">${icon("trash")}</button></div>`}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Belum ada pengguna.</div>`;
+  box.querySelectorAll("[data-uedit]").forEach((b) => b.onclick = () => userForm(rows.find((u) => u.id === b.dataset.uedit)));
+  box.querySelectorAll("[data-udel]").forEach((b) => b.onclick = () => userDelete(rows.find((u) => u.id === b.dataset.udel)));
+}
+
+function userForm(u) {
+  const f = $("#pmBody");
+  f.innerHTML = `<h3 style="color:var(--b900);margin-bottom:6px">Ubah pengguna</h3>
+    <p style="color:var(--muted);font-size:.88rem;margin-bottom:16px">${esc(u.email || "")}</p>
+    <div class="msg" id="umsg" role="alert"></div>
+    <form id="uf" class="form-grid" novalidate>
+      <div class="field full"><label for="uname">Nama lengkap</label><input class="input" id="uname" value="${esc(u.full_name || "")}" required></div>
+      <div class="field"><label for="uphone">Telepon</label><input class="input" id="uphone" value="${esc(u.phone || "")}" placeholder="08xxxxxxxxxx"></div>
+      <div class="field"><label for="urole">Peran</label><select class="input" id="urole"><option value="customer" ${u.role !== "maker" ? "selected" : ""}>Pembeli</option><option value="maker" ${u.role === "maker" ? "selected" : ""}>Maker</option></select></div>
+      <p class="full" style="font-size:.82rem;color:var(--muted);margin:0">Mengubah peran menjadi Maker langsung menyetujui akun itu dan mengaktifkan tokonya. Mengubah Maker menjadi Pembeli menyembunyikan tokonya.</p>
+      <div class="full" style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn btn-outline" id="ucancel">Batal</button><button class="btn btn-primary" type="submit">Simpan perubahan</button></div>
+    </form>`;
+  $("#pm").classList.add("on");
+  $("#ucancel").onclick = () => $("#pm").classList.remove("on");
+  $("#uf").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true;
+    try {
+      await adminUpdateUser(u.id, { full_name: $("#uname").value.trim(), phone: $("#uphone").value.trim(), role: $("#urole").value });
+      $("#pm").classList.remove("on"); toast("Perubahan pengguna disimpan"); route(); countPending();
+    } catch (err) { const m = $("#umsg"); m.textContent = err.message || String(err); m.className = "msg show err"; btn.disabled = false; }
+  };
+}
+
+async function userDelete(u) {
+  const extra = u.role === "maker" ? "\n\nToko dan semua produk milik maker ini juga akan dihapus." : "";
+  if (!confirm(`Hapus akun ${u.full_name || u.email}? Pesanan, keranjang, dan percakapannya ikut terhapus dan tidak bisa dikembalikan.${extra}`)) return;
+  try { await adminDeleteUser(u.id); toast("Akun dihapus"); route(); countPending(); } catch (e) { toast(e.message || String(e)); }
+}
+
+/* ---------- pendaftaran maker ---------- */
+async function countPending() {
+  try {
+    const { rows } = await adminApplications("pending");
+    const d = $("#dot-maker"); if (d) { d.textContent = rows.length; d.hidden = rows.length === 0; }
+  } catch {}
+}
+
+const APP_LABEL = { pending: "menunggu", approved: "disetujui", rejected: "ditolak" };
+const APP_CLASS = { pending: "baru", approved: "selesai", rejected: "batal" };
+let appFilter = "pending";
+
+async function maker(box) {
+  const { rows, mail_configured } = await adminApplications(appFilter);
+  const tabs = [["pending", "Menunggu"], ["approved", "Disetujui"], ["rejected", "Ditolak"], ["", "Semua"]];
+  box.innerHTML = `${mail_configured || !configured ? "" : `<div class="demo-banner" style="border-radius:12px;margin-bottom:14px">Email notifikasi belum aktif. Keputusan tetap tersimpan, tetapi email ke maker belum terkirim sampai SMTP_USER dan SMTP_PASS diatur di Supabase (lihat README).</div>`}
+    <div class="tabs" style="margin-bottom:14px;max-width:460px">${tabs.map(([k, t]) => `<button type="button" class="${appFilter === k ? "on" : ""}" data-f="${k}">${t}</button>`).join("")}</div>
+    ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Toko</th><th>Pemilik</th><th>Kategori</th><th>Kota</th><th>Masuk</th><th>Status</th><th></th></tr></thead><tbody>
+    ${rows.map((a) => `<tr><td><b>${esc(a.shop_name)}</b></td><td>${esc(a.owner_name)}<br><small style="color:var(--muted)">${esc(a.email || "")}</small></td><td>${esc(a.category)}</td><td>${esc(a.city)}</td><td>${fmtDate(a.created_at)}</td>
+      <td><span class="status ${APP_CLASS[a.status]}">${APP_LABEL[a.status]}</span></td><td><button class="btn btn-outline btn-sm" data-app="${esc(a.user_id)}">Tinjau</button></td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty">Tidak ada pendaftaran ${appFilter ? APP_LABEL[appFilter] : ""}.</div>`}`;
+  box.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { appFilter = b.dataset.f; route(); });
+  box.querySelectorAll("[data-app]").forEach((b) => b.onclick = () => appDetail(rows.find((a) => a.user_id === b.dataset.app)));
+  const d = $("#dot-maker"); if (d && appFilter === "pending") { d.textContent = rows.length; d.hidden = rows.length === 0; }
+}
+
+function appDetail(a) {
+  const row = (l, v) => `<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line,#eee)"><span style="color:var(--muted)">${l}</span><span>${v}</span></div>`;
+  const link = a.social_url ? `<a href="${esc(a.social_url)}" target="_blank" rel="noopener noreferrer">${esc(a.social_url)}</a>` : "-";
+  const f = $("#pmBody");
+  f.innerHTML = `<h3 style="color:var(--b900);margin-bottom:12px">${esc(a.shop_name)} <span class="status ${APP_CLASS[a.status]}">${APP_LABEL[a.status]}</span></h3>
+    ${row("Pemilik", esc(a.owner_name))}${row("Email", esc(a.email || "-"))}${row("WhatsApp", esc(a.phone))}${row("Kota", esc(a.city))}${row("Kategori", esc(a.category))}
+    ${row("Deskripsi", esc(a.description))}${row("Sosmed / portofolio", link)}${a.admin_note ? row("Catatan admin", esc(a.admin_note)) : ""}
+    <div class="msg" id="amsg" role="alert" style="margin-top:12px"></div>
+    ${a.status === "approved" ? "" : `<div class="field" style="margin-top:14px"><label for="anote">Catatan untuk maker ${a.status === "pending" ? "(wajib jika ditolak)" : ""}</label><textarea class="input" id="anote" placeholder="Mis. Mohon lengkapi tautan portofolio"></textarea></div>`}
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap"><button class="btn btn-outline" id="aclose" type="button">Tutup</button>
+    ${a.status !== "rejected" && a.status !== "approved" ? `<button class="btn btn-danger" id="arej" type="button">Tolak</button>` : ""}
+    ${a.status !== "approved" ? `<button class="btn btn-primary" id="aok" type="button">Setujui</button>` : ""}</div>`;
+  $("#pm").classList.add("on");
+  $("#aclose").onclick = () => $("#pm").classList.remove("on");
+  const decide = async (decision, btn) => {
+    const all = f.querySelectorAll("button"); all.forEach((x) => x.disabled = true);
+    try {
+      const r = await adminReviewApplication(a.user_id, decision, $("#anote")?.value.trim() || "");
+      $("#pm").classList.remove("on");
+      const m = r.mail || {};
+      toast(decision === "approved" ? "Maker disetujui" : "Pendaftaran ditolak");
+      if (!m.sent && !m.demo) setTimeout(() => toast(m.configured ? "Keputusan tersimpan, tetapi email gagal terkirim" : "Keputusan tersimpan. Email belum aktif (SMTP belum diatur)"), 1800);
+      else if (m.sent) setTimeout(() => toast("Email pemberitahuan terkirim ke maker"), 1800);
+      route(); countPending();
+    } catch (err) { const el = $("#amsg"); el.textContent = err.message || String(err); el.className = "msg show err"; all.forEach((x) => x.disabled = false); }
+  };
+  $("#aok")?.addEventListener("click", () => decide("approved"));
+  $("#arej")?.addEventListener("click", () => decide("rejected"));
 }
 
 /* ---------- produk ---------- */

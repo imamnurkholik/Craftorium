@@ -46,3 +46,10 @@ Isi nilai di `public/assets/js/config.js`, lalu `npm run dev` → http://localho
 - Maker/admin mengisi nama + harga tiap varian; harga di detail produk berubah saat varian dipilih. `products.price` = harga varian terendah.
 - Checkout 3 langkah: pengiriman → pembayaran (transfer bank, QRIS, COD) → konfirmasi. Ongkir & total dihitung ulang di server.
 - Rekening bank dan kode QRIS diisi admin di `/admincraft` → Pengaturan (tabel `site_settings`).
+
+## Pendaftaran maker (persetujuan admin) & email
+
+- Maker wajib mengisi info toko (nama toko, pemilik, WhatsApp, kota, kategori, deskripsi, tautan sosmed) saat daftar / pilih peran Maker. Status: `pending` → admin setujui/tolak di `/admincraft#/maker`. Selama belum `approved`, maker hanya melihat layar status dan toko tersembunyi.
+- Jalankan `supabase/maker_applications.sql` (sudah diterapkan di proyek ini).
+- Edge function: `admin-api` (edit/hapus pengguna, tinjau pendaftaran) dan `maker-mail` (email "pendaftaran diterima").
+- Email butuh secret di Supabase (Edge Functions → Secrets): `SMTP_USER` (alamat Gmail) dan `SMTP_PASS` ([App Password](https://myaccount.google.com/apppasswords)), opsional `SMTP_FROM_NAME`, `SMTP_HOST`, `SMTP_PORT`. Tanpa secret ini keputusan admin tetap tersimpan, hanya email tidak terkirim.

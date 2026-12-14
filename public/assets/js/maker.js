@@ -2,12 +2,13 @@ import { icon, LOGO } from "./icons.js";
 import { rupiah, esc, fmtDate, toast } from "./ui.js";
 import {
   configured, getUser, signOut, homeFor, listCategories, myShop, saveShop, myProducts, saveMyProduct, deleteMyProduct,
-  uploadShopImage, makerOrders, makerSetItemStatus, chatAdapter, startChat,
+  uploadShopImage, makerOrders, submitMakerApplication, myMakerApplication, makerSetItemStatus, chatAdapter, startChat,
 } from "./api.js";
 import { mountChat, countUnread } from "./chat.js";
 import { variantEditor } from "./variants-editor.js";
 import { variantRows, priceRange, shipOf, payOf, PAY_STATUS } from "./checkout-options.js";
 import { subscribeChat } from "./api.js";
+import { makerForm, makerStatusCard } from "./maker-form.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -27,6 +28,8 @@ let user, shop, cats = [], chatApi = null;
   $("#toShop").innerHTML = icon("compass") + " Lihat sebagai pembeli";
   $("#logout").innerHTML = icon("logout");
   $("#logout").onclick = async () => { await signOut(); location.href = "/login.html"; };
+
+  if (user.makerStatus !== "approved") { $("#appNav").hidden = true; $("#toShop").hidden = true; return gate(); }
 
   try {
     [shop, cats] = await Promise.all([myShop(user), listCategories()]);
@@ -192,5 +195,38 @@ async function viewChat(box) {
   chatApi = mountChat($("#chatBox"), ad, { emptyHint: "Belum ada pesan dari pembeli. Pesan baru muncul di sini secara langsung." });
   $("#toAdmin").onclick = async () => {
     try { const id = await startChat(user, "support"); await chatApi.refresh(); chatApi.open(id); } catch (e) { toast(e.message); }
+  };
+}
+
+
+/* ---------- belum disetujui: isi info / menunggu / ditolak ---------- */
+async function gate() {
+  $("#pageTitle").textContent = "Pendaftaran maker";
+  $("#who").textContent = user.name || "";
+  const box = $("#content");
+  const app = await myMakerApplication(user).catch(() => null);
+  const st = user.makerStatus === "none" ? "none" : (app?.status || user.makerStatus);
+  let just = null;
+  try { just = JSON.parse(sessionStorage.getItem("cr_just_sent") || "null"); sessionStorage.removeItem("cr_just_sent"); } catch {}
+  if (st === "pending") {
+    box.innerHTML = `<div class="maker-wrap">${makerStatusCard({ status: "pending", app, email: user.email, mail: just?.mail, justSent: !!just })}
+      <button class="btn btn-outline" id="refresh" type="button">Periksa status</button></div>`;
+    $("#refresh").onclick = () => location.reload();
+    return;
+  }
+  const intro = st === "rejected" ? makerStatusCard({ status: "rejected", app }) : `<div class="maker-state"><h2>Lengkapi informasi toko</h2><p>Sebelum membuka halaman maker, isi data di bawah. Admin Craftorium akan memeriksanya dan memberi kabar lewat email ${esc(user.email || "")}.</p></div>`;
+  box.innerHTML = `<div class="maker-wrap">${intro}<div class="msg" id="gmsg" role="alert"></div><form id="gform" novalidate><div id="gfields"></div>
+    <button class="btn btn-primary btn-block" id="gsend" type="submit">${st === "rejected" ? "Kirim ulang untuk ditinjau" : "Kirim untuk persetujuan"}</button></form></div>`;
+  const mf = makerForm($("#gfields"), { shop_name: app?.shop_name, owner_name: app?.owner_name || user.name, phone: app?.phone, city: app?.city, category: app?.category, description: app?.description, social_url: app?.social_url });
+  $("#gform").onsubmit = async (e) => {
+    e.preventDefault();
+    const m = $("#gmsg"), bad = mf.validate();
+    if (bad) { m.textContent = bad; m.className = "msg show err"; return; }
+    const b = $("#gsend"); b.disabled = true; b.textContent = "Mengirim…";
+    try {
+      const res = await submitMakerApplication(user, mf.values());
+      try { sessionStorage.setItem("cr_just_sent", JSON.stringify({ mail: res.mail })); } catch {}
+      location.reload();
+    } catch (err) { m.textContent = err.message || String(err); m.className = "msg show err"; b.disabled = false; b.textContent = "Kirim untuk persetujuan"; }
   };
 }

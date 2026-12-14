@@ -38,6 +38,32 @@ async function checkToken(t: string | null) {
 const STATUSES = ["baru", "diproses", "dikirim", "selesai", "batal"];
 const fail = (msg: string, status = 400) => json({ error: msg }, status);
 
+// ---- Email (SMTP, mis. Gmail App Password). Rahasia diset di Supabase: SMTP_USER, SMTP_PASS, (opsional) SMTP_FROM_NAME, SMTP_HOST, SMTP_PORT
+const SITE = "https://craftorium-web.vercel.app";
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const mailConfigured = () => !!(Deno.env.get("SMTP_USER") && Deno.env.get("SMTP_PASS"));
+async function sendMail(to: string, subject: string, html: string, text: string) {
+  if (!mailConfigured()) return { sent: false, configured: false };
+  try {
+    const { SMTPClient } = await import("https://deno.land/x/denomailer@1.6.0/mod.ts");
+    const user = Deno.env.get("SMTP_USER")!;
+    const client = new SMTPClient({
+      connection: {
+        hostname: Deno.env.get("SMTP_HOST") || "smtp.gmail.com",
+        port: Number(Deno.env.get("SMTP_PORT") || 465), tls: true,
+        auth: { username: user, password: Deno.env.get("SMTP_PASS")! },
+      },
+    });
+    await client.send({ from: `${Deno.env.get("SMTP_FROM_NAME") || "Craftorium"} <${user}>`, to, subject, content: text, html });
+    await client.close();
+    return { sent: true, configured: true };
+  } catch (e) {
+    console.error("mail error", (e as Error).message);
+    return { sent: false, configured: true, error: "Email gagal dikirim" };
+  }
+}
+const wrap = (title: string, body: string) => `<div style="font-family:Arial,sans-serif;background:#faf6f0;padding:24px"><div style="max-width:520px;margin:auto;background:#fff;border-radius:14px;padding:28px;color:#2b2118"><h2 style="margin:0 0 12px;color:#8a4b2a">${title}</h2>${body}<hr style="border:none;border-top:1px solid #eee;margin:24px 0"><p style="font-size:12px;color:#888;margin:0">Craftorium — marketplace karya pengrajin lokal.</p></div></div>`;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return fail("Metode tidak didukung", 405);
@@ -65,9 +91,83 @@ Deno.serve(async (req) => {
         });
       }
       case "users": {
-        const { data, error } = await db.from("profiles").select("id,email,full_name,avatar_url,phone,role,created_at").order("created_at", { ascending: false });
+        const { data, error } = await db.from("profiles").select("id,email,full_name,avatar_url,phone,role,maker_status,created_at").order("created_at", { ascending: false });
         if (error) throw error;
         return json(data);
+      }
+      case "updateUser": {
+        const id = String(body.id || "");
+        const { data: cur } = await db.from("profiles").select("id,role,full_name,email").eq("id", id).maybeSingle();
+        if (!cur) return fail("Pengguna tidak ditemukan", 404);
+        if (cur.role === "admin") return fail("Akun admin tidak bisa diubah dari sini");
+        const name = String(body.full_name ?? "").trim();
+        if (name.length < 2) return fail("Nama minimal 2 karakter");
+        const role = String(body.role ?? cur.role);
+        if (!["customer", "maker"].includes(role)) return fail("Peran tidak valid");
+        const patch: Record<string, unknown> = { full_name: name, phone: String(body.phone ?? "").trim() || null, role };
+        if (role === "maker" && cur.role !== "maker") patch.maker_status = "approved";
+        if (role === "customer") patch.maker_status = "none";
+        const { error } = await db.from("profiles").update(patch).eq("id", id);
+        if (error) throw error;
+        if (role === "maker") {
+          const { data: a } = await db.from("artisans").select("id").eq("owner_id", id).maybeSingle();
+          if (a) await db.from("artisans").update({ active: true }).eq("id", a.id);
+          else await db.from("artisans").insert({ name: name + " Studio", owner_id: id, active: true });
+          await db.from("maker_applications").update({ status: "approved", decided_at: new Date().toISOString() }).eq("user_id", id).eq("status", "pending");
+        } else if (cur.role === "maker") {
+          await db.from("artisans").update({ active: false }).eq("owner_id", id);
+        }
+        return json({ ok: true });
+      }
+      case "deleteUser": {
+        const id = String(body.id || "");
+        const { data: cur } = await db.from("profiles").select("id,role").eq("id", id).maybeSingle();
+        if (!cur) return fail("Pengguna tidak ditemukan", 404);
+        if (cur.role === "admin") return fail("Akun admin tidak bisa dihapus");
+        const { data: shops } = await db.from("artisans").select("id").eq("owner_id", id);
+        const sids = (shops || []).map((x) => x.id);
+        if (sids.length) {
+          await db.from("products").delete().in("artisan_id", sids);
+          await db.from("artisans").delete().in("id", sids);
+        }
+        const { error } = await db.auth.admin.deleteUser(id);
+        if (error) throw error;
+        return json({ ok: true });
+      }
+      case "applications": {
+        const st = String(body.status || "");
+        let q = db.from("maker_applications").select("*").order("created_at", { ascending: false }).limit(300);
+        if (["pending", "approved", "rejected"].includes(st)) q = q.eq("status", st);
+        const { data, error } = await q;
+        if (error) throw error;
+        return json({ rows: data || [], mail_configured: mailConfigured() });
+      }
+      case "reviewApplication": {
+        const uid = String(body.user_id || "");
+        const decision = String(body.decision || "");
+        if (!["approved", "rejected"].includes(decision)) return fail("Keputusan tidak valid");
+        const note = String(body.note ?? "").trim().slice(0, 500);
+        if (decision === "rejected" && note.length < 3) return fail("Tulis alasan penolakan agar maker tahu apa yang harus diperbaiki");
+        const { data: app } = await db.from("maker_applications").select("*").eq("user_id", uid).maybeSingle();
+        if (!app) return fail("Pendaftaran tidak ditemukan", 404);
+        const now = new Date().toISOString();
+        await db.from("maker_applications").update({ status: decision, admin_note: note || null, decided_at: now, updated_at: now }).eq("user_id", uid);
+        await db.from("profiles").update({ maker_status: decision }).eq("id", uid);
+        if (decision === "approved") {
+          const { data: a } = await db.from("artisans").select("id").eq("owner_id", uid).maybeSingle();
+          if (a) await db.from("artisans").update({ active: true, name: app.shop_name, specialty: app.category, location: app.city, bio: app.description }).eq("id", a.id);
+          else await db.from("artisans").insert({ name: app.shop_name, specialty: app.category, location: app.city, bio: app.description, owner_id: uid, active: true });
+        }
+        const ok = decision === "approved";
+        const html = wrap(ok ? "Pendaftaran maker disetujui" : "Pendaftaran maker belum disetujui",
+          ok ? `<p>Halo ${esc(app.owner_name)},</p><p>Kabar baik! Pendaftaran toko <b>${esc(app.shop_name)}</b> sudah <b>disetujui</b> admin Craftorium.</p>
+             <p><a href="${SITE}/login.html" style="display:inline-block;background:#8a4b2a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Masuk ke halaman maker</a></p>
+             <p>Setelah masuk, Anda bisa melengkapi profil toko dan menambahkan produk.</p>`
+             : `<p>Halo ${esc(app.owner_name)},</p><p>Maaf, pendaftaran toko <b>${esc(app.shop_name)}</b> belum bisa kami setujui.</p>
+             <p><b>Catatan admin:</b> ${esc(note)}</p><p>Anda bisa memperbaiki informasi dan mengirim ulang lewat <a href="${SITE}/login.html">halaman login</a>.</p>`);
+        const text = ok ? `Pendaftaran toko ${app.shop_name} disetujui. Masuk: ${SITE}/login.html` : `Pendaftaran toko ${app.shop_name} belum disetujui. Catatan admin: ${note}. Kirim ulang: ${SITE}/login.html`;
+        const mail = await sendMail(app.email, ok ? "Pendaftaran maker Craftorium disetujui" : "Pendaftaran maker Craftorium belum disetujui", html, text);
+        return json({ ok: true, mail });
       }
       case "products": {
         const { data, error } = await db.from("products").select("*, artisan:artisans(id,name)").order("created_at", { ascending: false });

@@ -54,6 +54,11 @@ export async function changePin(oldPin, next, confirm) {
 export const adminStats = () => (configured ? call("stats") : base.adminStats());
 export const adminUsers = () => (configured ? call("users") : base.adminUsers());
 export const adminProducts = () => (configured ? call("products") : base.listProducts({ includeInactive: true }));
+export const adminUpdateUser = (id, patch) => (configured ? call("updateUser", { id, ...patch }) : base.demoUpdateUser(id, patch));
+export const adminDeleteUser = (id) => (configured ? call("deleteUser", { id }) : base.demoDeleteUser(id));
+export const adminApplications = (status = "") => (configured ? call("applications", { status }) : base.demoApplications(status));
+export const adminReviewApplication = (user_id, decision, note = "") =>
+  (configured ? call("reviewApplication", { user_id, decision, note }) : base.demoReviewApplication(user_id, decision, note));
 export const adminOrders = () => (configured ? call("orders") : base.adminOrders());
 export const saveProduct = (product) => (configured ? call("saveProduct", { product }) : base.saveProduct(product));
 export const deleteProduct = (id) => (configured ? call("deleteProduct", { id }) : base.deleteProduct(id));

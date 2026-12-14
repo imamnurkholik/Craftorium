@@ -44,6 +44,7 @@ export async function getUser() {
     role: prof?.role || "customer",
     phone: prof?.phone || "",
     onboarded: prof?.onboarded !== false,
+    makerStatus: prof?.maker_status || "none",
   };
 }
 
@@ -53,18 +54,19 @@ async function getProfile(id) {
   return data;
 }
 
-export async function signUp(email, password, fullName, role = "customer", shopName = "") {
+export async function signUp(email, password, fullName, role = "customer", shopName = "", makerInfo = null) {
   if (!configured) throw new Error("Supabase belum dikonfigurasi. Gunakan tombol Masuk Demo.");
   const c = await sb();
   const { data, error } = await c.auth.signUp({
     email, password,
     options: {
-      data: { full_name: fullName, want_role: role === "maker" ? "maker" : "customer", shop_name: shopName || null },
+      data: { full_name: fullName, want_role: role === "maker" ? "maker" : "customer", shop_name: shopName || null, ...(role === "maker" && makerInfo ? { maker_info: makerInfo } : {}) },
       emailRedirectTo: location.origin + "/beranda.html",
     },
   });
   if (error) throw error;
-  return { needsConfirm: !data.session };
+  const mail = role === "maker" && makerInfo ? await notifyMakerReceived(email).catch(() => null) : null;
+  return { needsConfirm: !data.session, mail };
 }
 
 export async function signIn(email, password) {
@@ -90,11 +92,11 @@ export async function resetPassword(email) {
   if (error) throw error;
 }
 
-export function demoLogin(role = "customer") {
+export function demoLogin(role = "customer", extra = {}) {
   const names = { admin: "Admin Demo", maker: "Maker Demo", customer: "Pengguna Demo" };
   LS.set("cr_demo_user", {
     id: "demo-" + role, email: role + "@demo.local", name: names[role] || names.customer,
-    role, avatar: null, phone: "", onboarded: true,
+    role, avatar: null, phone: "", onboarded: true, makerStatus: role === "maker" ? "approved" : "none", ...extra,
   });
 }
 
@@ -104,7 +106,7 @@ export const homeFor = (u) => (!u ? "/login.html" : u.onboarded === false ? "/pe
 /** Pilih peran setelah login pertama (mis. lewat Google). */
 export async function chooseRole(user, role, shopName = "") {
   if (!configured) {
-    LS.set("cr_demo_user", { ...user, role, onboarded: true });
+    LS.set("cr_demo_user", { ...user, role, onboarded: true, makerStatus: role === "maker" ? (user.makerStatus === "approved" ? "approved" : "none") : "none" });
     return role;
   }
   const c = await sb();
@@ -264,17 +266,94 @@ export async function adminStats() {
   };
 }
 
+const DEMO_USERS_SEED = [
+  { id: "demo-admin", email: "admin@demo.local", full_name: "Admin Demo", role: "admin", maker_status: "none", phone: "", created_at: new Date().toISOString() },
+  { id: "demo-customer", email: "pengguna@demo.local", full_name: "Pengguna Demo", role: "customer", maker_status: "none", phone: "0812000111", created_at: new Date().toISOString() },
+  { id: "demo-maker", email: "maker@demo.local", full_name: "Maker Demo", role: "maker", maker_status: "approved", phone: "0812000222", created_at: new Date().toISOString() },
+];
+const demoUsers = () => LS.get("cr_demo_users", DEMO_USERS_SEED);
 export async function adminUsers() {
-  if (!configured) {
-    return [
-      { id: "demo-admin", email: "admin@demo.local", full_name: "Admin Demo", role: "admin", created_at: new Date().toISOString() },
-      { id: "demo-customer", email: "pengguna@demo.local", full_name: "Pengguna Demo", role: "customer", created_at: new Date().toISOString() },
-    ];
-  }
+  if (!configured) return demoUsers();
   const c = await sb();
   const { data, error } = await c.from("profiles").select("*").order("created_at", { ascending: false });
   if (error) throw error;
   return data;
+}
+
+/* ---------- admin: edit/hapus pengguna (mode demo) ---------- */
+export async function demoUpdateUser(id, patch) {
+  const list = demoUsers();
+  const cur = list.find((u) => u.id === id);
+  if (!cur) throw new Error("Pengguna tidak ditemukan");
+  if (cur.role === "admin") throw new Error("Akun admin tidak bisa diubah dari sini");
+  const name = String(patch.full_name || "").trim();
+  if (name.length < 2) throw new Error("Nama minimal 2 karakter");
+  if (!["customer", "maker"].includes(patch.role)) throw new Error("Peran tidak valid");
+  const next = { ...cur, full_name: name, phone: String(patch.phone || "").trim(), role: patch.role, maker_status: patch.role === "maker" ? (cur.role === "maker" ? cur.maker_status : "approved") : "none" };
+  LS.set("cr_demo_users", list.map((u) => (u.id === id ? next : u)));
+}
+export async function demoDeleteUser(id) {
+  const list = demoUsers();
+  const cur = list.find((u) => u.id === id);
+  if (!cur) throw new Error("Pengguna tidak ditemukan");
+  if (cur.role === "admin") throw new Error("Akun admin tidak bisa dihapus");
+  LS.set("cr_demo_users", list.filter((u) => u.id !== id));
+  LS.set("cr_maker_apps", demoApps().filter((a) => a.user_id !== id));
+}
+
+/* ---------- pendaftaran maker ---------- */
+const DEMO_APPS_SEED = [{
+  user_id: "demo-app-1", email: "dewi@example.com", shop_name: "Anyaman Dewi", owner_name: "Dewi Anggraini", phone: "081355577788",
+  city: "Tasikmalaya", category: "Anyaman bambu", description: "Kami membuat tas dan keranjang anyaman bambu secara manual bersama 6 pengrajin ibu rumah tangga.",
+  social_url: "https://instagram.com/anyamandewi", status: "pending", admin_note: null, created_at: new Date().toISOString(),
+}];
+const demoApps = () => LS.get("cr_maker_apps", DEMO_APPS_SEED);
+
+export async function notifyMakerReceived(email) {
+  if (!configured) return { sent: false, configured: false, demo: true };
+  try {
+    const res = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/maker-mail`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: CONFIG.SUPABASE_ANON_KEY },
+      body: JSON.stringify({ email }),
+    });
+    return await res.json();
+  } catch { return { sent: false, configured: false }; }
+}
+
+/** Kirim informasi pendukung maker. Mengembalikan {status, mail}. */
+export async function submitMakerApplication(user, info) {
+  if (!configured) {
+    const app = { user_id: user.id, email: user.email, shop_name: info.shop_name, owner_name: info.owner_name, phone: info.phone, city: info.city,
+      category: info.category, description: info.description, social_url: info.social_url || null, status: "pending", admin_note: null, created_at: new Date().toISOString() };
+    LS.set("cr_maker_apps", [app, ...demoApps().filter((a) => a.user_id !== user.id)]);
+    LS.set("cr_demo_user", { ...user, makerStatus: "pending" });
+    return { status: "pending", mail: { sent: false, configured: false, demo: true } };
+  }
+  const c = await sb();
+  const { error } = await c.rpc("submit_maker_application", {
+    p_shop_name: info.shop_name, p_owner_name: info.owner_name, p_phone: info.phone, p_city: info.city,
+    p_category: info.category, p_description: info.description, p_social_url: info.social_url || null,
+  });
+  if (error) throw new Error(error.message);
+  const mail = await notifyMakerReceived(user.email);
+  return { status: "pending", mail };
+}
+
+export async function myMakerApplication(user) {
+  if (!configured) return demoApps().find((a) => a.user_id === user.id) || null;
+  const c = await sb();
+  const { data } = await c.from("maker_applications").select("*").eq("user_id", user.id).maybeSingle();
+  return data;
+}
+
+export async function demoApplications(status) { return { rows: demoApps().filter((a) => !status || a.status === status), mail_configured: false }; }
+export async function demoReviewApplication(user_id, decision, note) {
+  if (decision === "rejected" && String(note || "").trim().length < 3) throw new Error("Tulis alasan penolakan agar maker tahu apa yang harus diperbaiki");
+  LS.set("cr_maker_apps", demoApps().map((a) => (a.user_id === user_id ? { ...a, status: decision, admin_note: note || null } : a)));
+  const cu = LS.get("cr_demo_user", null);
+  if (cu && cu.id === user_id) LS.set("cr_demo_user", { ...cu, makerStatus: decision });
+  return { ok: true, mail: { sent: false, configured: false, demo: true } };
 }
 
 export async function setUserRole(id, role) {

@@ -1,5 +1,6 @@
 import { icon, GOOGLE_SVG } from "./icons.js";
 import { initReveal, showMsg } from "./ui.js";
+import { makerForm, makerStatusCard } from "./maker-form.js";
 import { configured, getUser, signIn, signUp, signInGoogle, resetPassword, demoLogin, homeFor } from "./api.js";
 
 const $ = (s) => document.querySelector(s);
@@ -11,7 +12,12 @@ let mode = "in";
 const msg = $("#msg");
 
 const role = () => document.querySelector('input[name="role"]:checked').value;
-function syncShop() { $("#shopField").hidden = mode !== "up" || role() !== "maker"; }
+let mf = null;
+function syncShop() {
+  const on = mode === "up" && role() === "maker";
+  $("#makerForm").hidden = !on;
+  if (on && !mf) mf = makerForm($("#makerForm"), { owner_name: $("#name").value.trim() });
+}
 document.querySelectorAll('input[name="role"]').forEach((r) => r.addEventListener("change", syncShop));
 
 function setMode(m) {
@@ -42,12 +48,22 @@ $("#form").addEventListener("submit", async (e) => {
   if (!email || !pass) return showMsg(msg, "Isi email dan kata sandi.");
   if (pass.length < 6) return showMsg(msg, "Kata sandi minimal 6 karakter.");
   if (mode === "up" && !name) return showMsg(msg, "Isi nama lengkap.");
-  if (mode === "up" && role() === "maker" && !$("#shop").value.trim()) return showMsg(msg, "Isi nama toko untuk akun maker.");
+  const isMaker = mode === "up" && role() === "maker";
+  if (isMaker) { const bad = mf.validate(); if (bad) return showMsg(msg, bad); }
   const btn = $("#submit"), label = mode === "up" ? "Daftar" : "Masuk";
   busy(btn, true, label);
   try {
     if (mode === "up") {
-      const { needsConfirm } = await signUp(email, pass, name, role(), $("#shop").value.trim());
+      const info = isMaker ? mf.values() : null;
+      const { needsConfirm, mail } = await signUp(email, pass, name, role(), info?.shop_name || "", info);
+      if (isMaker) {
+        $("#form").hidden = true; $("#google").hidden = true; document.querySelector(".divider").hidden = true; document.querySelector(".tabs").hidden = true;
+        $("#title").textContent = "Pendaftaran maker"; $("#sub").textContent = "";
+        msg.className = "msg";
+        $("#form").insertAdjacentHTML("beforebegin", `<div id="makerDone">${makerStatusCard({ status: "pending", email, mail, needsConfirm, justSent: true, app: { shop_name: info.shop_name, owner_name: info.owner_name, category: info.category, city: info.city, phone: info.phone } })}<button class="btn btn-primary btn-block" id="doneBtn" type="button">${needsConfirm ? "Ke halaman masuk" : "Lanjut"}</button></div>`);
+        $("#doneBtn").onclick = () => (needsConfirm ? location.reload() : go());
+        return;
+      }
       if (needsConfirm) { showMsg(msg, "Akun dibuat. Cek email kamu untuk konfirmasi, lalu masuk.", "ok"); busy(btn, false, label); return; }
       go();
     } else {
@@ -77,6 +93,7 @@ if (!configured) {
   $("#demoBox").hidden = false;
   $("#demoUser").onclick = () => { demoLogin("customer"); go(); };
   $("#demoMaker").onclick = () => { demoLogin("maker"); go(); };
+  $("#demoNewMaker").onclick = () => { demoLogin("maker", { id: "demo-newmaker", email: "maker.baru@demo.local", name: "Maker Baru", makerStatus: "none" }); go(); };
   $("#demoAdmin").onclick = () => { location.href = "/admincraft"; };
 }
 
